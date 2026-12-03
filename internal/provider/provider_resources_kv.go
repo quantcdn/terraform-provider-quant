@@ -14,6 +14,7 @@ func handRegisteredResources() []func() resource.Resource {
 		NewKVIndexResource,
 		NewKVLedgerResource,
 		NewAiAutoModeResource,
+		NewApplicationDatabaseResource,
 	}
 }
 
