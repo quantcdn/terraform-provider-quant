@@ -420,17 +420,8 @@ func callApplicationReadAPI(ctx context.Context, r *applicationResource, data *r
 		data.DesiredCount = types.Int64Null()
 	}
 
-	if app.HasMinCapacity() {
-		data.MinCapacity = types.Int64Value(int64(app.GetMinCapacity()))
-	} else {
-		data.MinCapacity = types.Int64Null()
-	}
-
-	if app.HasMaxCapacity() {
-		data.MaxCapacity = types.Int64Value(int64(app.GetMaxCapacity()))
-	} else {
-		data.MaxCapacity = types.Int64Null()
-	}
+	data.MinCapacity = keptCapacity(app.MinCapacity.Get(), data.MinCapacity)
+	data.MaxCapacity = keptCapacity(app.MaxCapacity.Get(), data.MaxCapacity)
 
 	// --- ContainerNames ---
 	if app.HasContainerNames() {

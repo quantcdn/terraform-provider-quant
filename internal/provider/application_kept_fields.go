@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/quantcdn/terraform-provider-quant/v5/internal/resource_application"
@@ -14,6 +15,19 @@ import (
 // GET .../applications/{app} returns neither composeDefinition nor database:
 // both are create inputs. Read keeps the configured value, so a refresh does
 // not show a change. After create, unknown computed parts become null.
+
+// keptCapacity is min_capacity or max_capacity for state. get-app-details
+// returns neither, so the prior value (the configured value or the default 1)
+// is kept when the API has none.
+func keptCapacity(api *int32, prior types.Int64) types.Int64 {
+	if api != nil {
+		return types.Int64Value(int64(*api))
+	}
+	if isKnown(prior) {
+		return prior
+	}
+	return types.Int64Null()
+}
 
 // keptComposeDefinition is the compose_definition to store when the API
 // returns none.
