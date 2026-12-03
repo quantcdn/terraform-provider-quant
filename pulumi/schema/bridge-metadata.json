@@ -280,6 +280,9 @@
                     }
                 }
             },
+            "quant_application_database": {
+                "current": "quant:index:ApplicationDatabase"
+            },
             "quant_crawler": {
                 "current": "quant:index:Crawler",
                 "fields": {

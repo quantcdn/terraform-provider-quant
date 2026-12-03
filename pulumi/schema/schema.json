@@ -5494,6 +5494,110 @@
                 "type": "object"
             }
         },
+        "quant:index:ApplicationDatabase": {
+            "properties": {
+                "application": {
+                    "type": "string",
+                    "description": "The application name. A change replaces the resource."
+                },
+                "applyImmediately": {
+                    "type": "boolean",
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                },
+                "instanceClass": {
+                    "type": "string",
+                    "description": "The instance class. If not set, the current class is kept."
+                },
+                "instanceId": {
+                    "type": "string",
+                    "description": "The active database instance. It changes when a new database is promoted."
+                },
+                "multiAz": {
+                    "type": "boolean",
+                    "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                },
+                "storageGb": {
+                    "type": "integer",
+                    "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                }
+            },
+            "required": [
+                "application",
+                "applyImmediately",
+                "instanceClass",
+                "instanceId",
+                "multiAz",
+                "organisation",
+                "storageGb"
+            ],
+            "inputProperties": {
+                "application": {
+                    "type": "string",
+                    "description": "The application name. A change replaces the resource."
+                },
+                "applyImmediately": {
+                    "type": "boolean",
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                },
+                "instanceClass": {
+                    "type": "string",
+                    "description": "The instance class. If not set, the current class is kept."
+                },
+                "multiAz": {
+                    "type": "boolean",
+                    "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                },
+                "storageGb": {
+                    "type": "integer",
+                    "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                }
+            },
+            "requiredInputs": [
+                "application"
+            ],
+            "stateInputs": {
+                "description": "Input properties used for looking up and filtering ApplicationDatabase resources.\n",
+                "properties": {
+                    "application": {
+                        "type": "string",
+                        "description": "The application name. A change replaces the resource."
+                    },
+                    "applyImmediately": {
+                        "type": "boolean",
+                        "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                    },
+                    "instanceClass": {
+                        "type": "string",
+                        "description": "The instance class. If not set, the current class is kept."
+                    },
+                    "instanceId": {
+                        "type": "string",
+                        "description": "The active database instance. It changes when a new database is promoted."
+                    },
+                    "multiAz": {
+                        "type": "boolean",
+                        "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                    },
+                    "organisation": {
+                        "type": "string",
+                        "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                    },
+                    "storageGb": {
+                        "type": "integer",
+                        "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                    }
+                },
+                "type": "object"
+            }
+        },
         "quant:index:Crawler": {
             "properties": {
                 "allowedDomains": {
