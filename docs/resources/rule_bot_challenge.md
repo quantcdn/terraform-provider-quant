@@ -29,6 +29,11 @@ resource "quant_rule_bot_challenge" "example" {
   robot_challenge_type             = "invisible"
   robot_challenge_challenge_ttl    = 300
   robot_challenge_verification_ttl = 3600
+
+  robot_challenge_verified_bots = {
+    search = "allow"
+    other  = "challenge"
+  }
 }
 ```
 
@@ -44,6 +49,12 @@ resource "quant_rule_bot_challenge" "example" {
 
 * `robot_challenge_challenge_ttl` (Number) - (Optional) Challenge TTL in seconds. Defaults to `30`.
 * `robot_challenge_verification_ttl` (Number) - (Optional) Verification TTL in seconds. Defaults to `10800`.
+* `robot_challenge_verified_bots` (Attributes) - (Optional) What a verified bot of each category gets on this rule. Each category is `allow` (skip the challenge), `challenge` (as any visitor) or `block` (403), and defaults to `allow`. This applies only to bots that Quant verifies; AI training crawlers are never verified and are always challenged.
+  * `search` (String) - Search crawlers: Googlebot, Bingbot, Applebot, DuckDuckBot, Yandex, Baidu.
+  * `ai_search` (String) - AI search and user fetchers: OAI-SearchBot, ChatGPT-User, PerplexityBot, Meta-ExternalFetcher.
+  * `preview` (String) - Link previews: Facebook, WhatsApp, LinkedIn, X, Telegram, BingPreview.
+  * `monitor` (String) - Uptime monitors: UptimeRobot, Pingdom.
+  * `other` (String) - Other verified bots: AdsBot-Google, Mediapartners-Google, GoogleOther, adidxbot.
 
 #### Rule Selection Criteria
 
@@ -64,6 +75,31 @@ resource "quant_rule_bot_challenge" "example" {
 * `organization` (String) - (Optional) Organization identifier.
 * `project` (String) - (Optional, Computed) Project identifier. Computed from the API when omitted; always set it explicitly.
 * `weight` (Number) - (Optional) Rule weight. Defaults to `0`.
+
+### Schedule
+
+* `schedule` (Attributes) - (Optional) When the rule applies. Without a schedule the rule always applies. Removing the block clears the schedule. While rule schedules are not enabled on the platform, the API rejects a schedule with a 422.
+  * `timezone` (String) - (Required) IANA time zone, for example `Australia/Melbourne`.
+  * `mode` (String) - (Required) `active_during`: the rule applies only inside the windows. `inactive_during`: the rule applies only outside them.
+  * `weekly` (Attributes List) - (Optional) Up to 50 weekly windows in local wall time.
+    * `days` (List of String) - (Required) Lower-case day names: `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`.
+    * `start` (String) - (Required) `HH:MM`, inclusive.
+    * `end` (String) - (Required) `HH:MM` or `24:00`, exclusive. An end that is not later than the start crosses midnight. Equal start and end is a 24-hour window.
+  * `once` (Attributes List) - (Optional) Up to 50 one-off ranges in local wall time.
+    * `start` (String) - (Required) `YYYY-MM-DDTHH:MM`, inclusive.
+    * `end` (String) - (Required) `YYYY-MM-DDTHH:MM`, exclusive.
+
+A schedule with no windows is the same as no schedule: the rule always applies.
+
+```hcl
+  schedule = {
+    timezone = "Australia/Melbourne"
+    mode     = "active_during"
+    weekly = [
+      { days = ["mon", "tue", "wed", "thu", "fri"], start = "09:00", end = "17:00" }
+    ]
+  }
+```
 
 ## Attribute Reference
 

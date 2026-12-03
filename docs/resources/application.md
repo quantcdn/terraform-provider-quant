@@ -114,7 +114,7 @@ resource "quant_application" "example" {
 ### Optional
 
 * `application` (String) - (Optional) The application ID.
-* `database` (Object) - (Optional) Optional database configuration.
+* `database` (Object) - (Optional) Optional database configuration, used when the application is created. The API does not return it, so the state keeps the configured value. To change the size of the database later, use `quant_application_database`.
   * `engine` (String) - (Optional) Database engine type (MySQL 8.4, Postgres). Valid values: `mysql`, `postgres`. Defaults to `mysql`.
   * `instance_class` (String) - (Optional) Database instance class (database size class). Defaults to `db.t4g.micro`.
   * `multi_az` (Boolean) - (Optional) Enable a high-availability standby (higher availability and cost). Defaults to `false`.
