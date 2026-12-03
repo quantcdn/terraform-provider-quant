@@ -451,7 +451,7 @@ func callApplicationReadAPI(ctx context.Context, r *applicationResource, data *r
 			data.ComposeDefinition = cd
 		}
 	} else {
-		data.ComposeDefinition = resource_application.NewComposeDefinitionValueNull()
+		data.ComposeDefinition = keptComposeDefinition(ctx, data.ComposeDefinition)
 	}
 
 	// --- Database ---
@@ -462,7 +462,7 @@ func callApplicationReadAPI(ctx context.Context, r *applicationResource, data *r
 			data.Database = db
 		}
 	} else {
-		data.Database = resource_application.NewDatabaseValueNull()
+		data.Database = keptDatabase(ctx, data.Database)
 	}
 
 	// --- Filesystem ---
@@ -606,101 +606,6 @@ func nullifyUnknownAttrValue(ctx context.Context, v attr.Value) attr.Value {
 	}
 
 	return v
-}
-
-// resolveApplicationUnknowns is kept for potential future use.
-//
-//nolint:unused
-func resolveApplicationUnknowns(ctx context.Context, data *resource_application.ApplicationModel) {
-	// --- Database ---
-	if !data.Database.IsNull() && !data.Database.IsUnknown() {
-		db := data.Database
-		attrTypes := db.AttributeTypes(ctx)
-		attrs := map[string]attr.Value{
-			"engine":                  nullifyUnknownAttrValue(ctx, db.Engine),
-			"instance_class":          nullifyUnknownAttrValue(ctx, db.InstanceClass),
-			"multi_az":                nullifyUnknownAttrValue(ctx, db.MultiAz),
-			"rds_instance_endpoint":   nullifyUnknownAttrValue(ctx, db.RdsInstanceEndpoint),
-			"rds_instance_engine":     nullifyUnknownAttrValue(ctx, db.RdsInstanceEngine),
-			"rds_instance_identifier": nullifyUnknownAttrValue(ctx, db.RdsInstanceIdentifier),
-			"rds_instance_status":     nullifyUnknownAttrValue(ctx, db.RdsInstanceStatus),
-			"storage_gb":              nullifyUnknownAttrValue(ctx, db.StorageGb),
-		}
-		newDB, diags := resource_application.NewDatabaseValue(attrTypes, attrs)
-		if !diags.HasError() {
-			data.Database = newDB
-		}
-	}
-
-	// --- Filesystem ---
-	if !data.Filesystem.IsNull() && !data.Filesystem.IsUnknown() {
-		fs := data.Filesystem
-		attrTypes := fs.AttributeTypes(ctx)
-		attrs := map[string]attr.Value{
-			"filesystem_id": nullifyUnknownAttrValue(ctx, fs.FilesystemId),
-			"mount_path":    nullifyUnknownAttrValue(ctx, fs.MountPath),
-			"required":      nullifyUnknownAttrValue(ctx, fs.Required),
-		}
-		newFS, diags := resource_application.NewFilesystemValue(attrTypes, attrs)
-		if !diags.HasError() {
-			data.Filesystem = newFS
-		}
-	}
-
-	// --- ComposeDefinition ---
-	if !data.ComposeDefinition.IsNull() && !data.ComposeDefinition.IsUnknown() {
-		cd := data.ComposeDefinition
-
-		// Resolve containers list: each container element may have unknown
-		// sub-fields (e.g. health_check, origin_protection_config).
-		containers := cd.Containers
-		if !containers.IsNull() && !containers.IsUnknown() {
-			resolved := nullifyUnknownAttrValue(ctx, containers)
-			if lv, ok := resolved.(basetypes.ListValue); ok {
-				containers = lv
-			}
-		}
-
-		// Resolve spot_configuration sub-fields.
-		spotConfig := cd.SpotConfiguration
-		if !spotConfig.IsNull() && !spotConfig.IsUnknown() {
-			resolved := nullifyUnknownAttrValue(ctx, spotConfig)
-			if ov, ok := resolved.(basetypes.ObjectValue); ok {
-				spotConfig = ov
-			}
-		}
-
-		attrTypes := cd.AttributeTypes(ctx)
-		attrs := map[string]attr.Value{
-			"architecture":               nullifyUnknownAttrValue(ctx, cd.Architecture),
-			"containers":                 containers,
-			"enable_cross_app_networking": nullifyUnknownAttrValue(ctx, cd.EnableCrossAppNetworking),
-			"enable_cross_env_networking": nullifyUnknownAttrValue(ctx, cd.EnableCrossEnvNetworking),
-			"max_capacity":               nullifyUnknownAttrValue(ctx, cd.MaxCapacity),
-			"min_capacity":               nullifyUnknownAttrValue(ctx, cd.MinCapacity),
-			"spot_configuration":         spotConfig,
-			"task_cpu":                    nullifyUnknownAttrValue(ctx, cd.TaskCpu),
-			"task_memory":                 nullifyUnknownAttrValue(ctx, cd.TaskMemory),
-		}
-		newCD, diags := resource_application.NewComposeDefinitionValue(attrTypes, attrs)
-		if !diags.HasError() {
-			data.ComposeDefinition = newCD
-		}
-	}
-
-	// --- ImageReference ---
-	if !data.ImageReference.IsNull() && !data.ImageReference.IsUnknown() {
-		ir := data.ImageReference
-		attrTypes := ir.AttributeTypes(ctx)
-		attrs := map[string]attr.Value{
-			"identifier": nullifyUnknownAttrValue(ctx, ir.Identifier),
-			"type":       nullifyUnknownAttrValue(ctx, ir.ImageReferenceType),
-		}
-		newIR, diags := resource_application.NewImageReferenceValue(attrTypes, attrs)
-		if !diags.HasError() {
-			data.ImageReference = newIR
-		}
-	}
 }
 
 // callApplicationDeleteAPI deletes an application via the V3 API.
