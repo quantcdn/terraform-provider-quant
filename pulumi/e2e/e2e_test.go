@@ -25,12 +25,10 @@ import (
 	"time"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
-	"github.com/pulumi/pulumi/sdk/v3/go/auto/events"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/optdestroy"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/optimport"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/optpreview"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/optup"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	quantadmingo "github.com/quantcdn/quant-admin-go/v4"
 	"github.com/quantcdn/terraform-provider-quant/v5/internal/client"
 	"github.com/stretchr/testify/assert"
@@ -457,29 +455,10 @@ func TestE2E_AppDatabase(t *testing.T) {
 	outputs := updateStack(t, result.stack)
 	assert.Equal(t, float64(22), outputs["storageGb"].Value)
 
-	// Only the database is checked: quant_application reads no composeDefinition
-	// or database back from the API, so its own refresh always shows a diff.
-	ops, preview := previewOps(t, result.stack, "quant:index:ApplicationDatabase")
-	assert.Equal(t, []string{"same"}, ops, "a refresh after a resize in the maintenance window must show no change: %s", preview)
-}
-
-// previewOps runs a refresh preview and returns the planned steps of one resource type.
-func previewOps(t *testing.T, stack auto.Stack, resourceType string) ([]string, string) {
-	t.Helper()
-	ch := make(chan events.EngineEvent)
-	done := make(chan []string)
-	go func() {
-		var ops []string
-		for e := range ch {
-			if e.ResourcePreEvent != nil && e.ResourcePreEvent.Metadata.Type == resourceType && e.ResourcePreEvent.Metadata.Op != apitype.OpRefresh {
-				ops = append(ops, string(e.ResourcePreEvent.Metadata.Op))
-			}
-		}
-		done <- ops
-	}()
-	res, err := stack.Preview(context.Background(), optpreview.Refresh(), optpreview.EventStreams(ch))
-	require.NoError(t, err, "refresh preview failed")
-	return <-done, res.StdOut
+	// The whole stack: quant_application keeps compose_definition and database,
+	// which the API does not return.
+	preview, err := result.stack.Preview(ctx, optpreview.Refresh(), optpreview.ExpectNoChanges())
+	require.NoError(t, err, "a refresh after a resize in the maintenance window must show no change: %s", preview.StdOut)
 }
 
 // waitForDatabaseAvailable waits until the active database accepts a resize.
