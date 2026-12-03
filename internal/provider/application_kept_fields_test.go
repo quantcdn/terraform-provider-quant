@@ -23,7 +23,8 @@ func TestAccApplicationResource_ComposeAndDatabaseSurviveRefresh(t *testing.T) {
 	deleted := false
 	details := map[string]interface{}{
 		"appName": appName, "organisation": org, "status": "ACTIVE",
-		"runningCount": 1, "desiredCount": 1, "minCapacity": 1, "maxCapacity": 1,
+		// The real get-app-details shape: no minCapacity or maxCapacity.
+		"runningCount": 1, "desiredCount": 1, "metadata": map[string]interface{}{}, "metadataAvailable": true,
 		"containerNames": []string{"web"}, "databaseInstanceIdentifier": "db-1",
 	}
 	httpmock.RegisterNoResponder(httpmock.NewStringResponder(404, "Not Found"))
