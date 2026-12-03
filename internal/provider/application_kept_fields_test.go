@@ -49,6 +49,7 @@ func TestAccApplicationResource_ComposeAndDatabaseSurviveRefresh(t *testing.T) {
   }
 }
 `
+	resized := strings.Replace(config, `"db.t4g.micro"`, `"db.t4g.small"`, 1)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -63,6 +64,22 @@ func TestAccApplicationResource_ComposeAndDatabaseSurviveRefresh(t *testing.T) {
 			},
 			{
 				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+			{
+				// A changed create-only value on an existing application: an
+				// in-place update (never a replace, which deletes the
+				// application), with a warning that the platform does not change.
+				Config: resized,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("quant_application.test", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.TestCheckResourceAttr("quant_application.test", "database.instance_class", "db.t4g.small"),
+			},
+			{
+				Config: resized,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},

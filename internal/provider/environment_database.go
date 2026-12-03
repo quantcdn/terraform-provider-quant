@@ -5,8 +5,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	quantadmingo "github.com/quantcdn/quant-admin-go/v4"
+	"github.com/quantcdn/terraform-provider-quant/v5/internal/resource_environment"
 )
 
 // environmentDatabaseNote is added to the database description: the API takes
@@ -61,4 +63,38 @@ func environmentDatabaseRequest(ctx context.Context, db basetypes.ObjectValuable
 	out := quantadmingo.NewCreateEnvironmentRequestDatabase()
 	out.SetCopyFrom(*req)
 	return out, diags
+}
+
+// setEnvironmentDatabase puts the database settings on the create request, if any.
+func setEnvironmentDatabase(ctx context.Context, req *quantadmingo.CreateEnvironmentRequest, db basetypes.ObjectValuable, copyFrom basetypes.ObjectValue) diag.Diagnostics {
+	dbReq, diags := environmentDatabaseRequest(ctx, db, copyFrom)
+	if dbReq != nil && !diags.HasError() {
+		req.SetDatabase(*dbReq)
+	}
+	return diags
+}
+
+// setEnvironmentVariables puts the configured environment variables on the create request.
+func setEnvironmentVariables(ctx context.Context, req *quantadmingo.CreateEnvironmentRequest, env types.List) diag.Diagnostics {
+	if !isKnown(env) {
+		return nil
+	}
+	var values []resource_environment.EnvironmentValue
+	diags := env.ElementsAs(ctx, &values, false)
+	if diags.HasError() {
+		return diags
+	}
+	vars := make([]quantadmingo.CreateEnvironmentRequestEnvironmentInner, 0, len(values))
+	for _, ev := range values {
+		item := quantadmingo.NewCreateEnvironmentRequestEnvironmentInner()
+		if isKnown(ev.Name) {
+			item.SetName(ev.Name.ValueString())
+		}
+		if isKnown(ev.Value) {
+			item.SetValue(ev.Value.ValueString())
+		}
+		vars = append(vars, *item)
+	}
+	req.Environment = vars
+	return diags
 }

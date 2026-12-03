@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/quantcdn/terraform-provider-quant/v5/internal/resource_application"
@@ -58,4 +60,64 @@ func withoutUnknowns(ctx context.Context, v attr.Value) attr.Value {
 		return v
 	}
 	return out
+}
+
+var _ resource.ResourceWithModifyPlan = &applicationResource{}
+
+// createOnlyApplicationAttrs go to the API only when the application is
+// created. The API has no update for them and does not return them.
+var createOnlyApplicationAttrs = []string{"compose_definition", "database"}
+
+// ModifyPlan warns when a plan changes a create-only attribute of an existing
+// application: the change goes into the state and does nothing on the platform.
+func (r *applicationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	for _, name := range createOnlyApplicationAttrs {
+		if createOnlyAttrChanged(ctx, req, path.Root(name)) {
+			resp.Diagnostics.AddAttributeWarning(path.Root(name), "Change has no effect on the platform",
+				name+" is used only when the application is created. The new value is stored in the state, but the application does not change. "+
+					"Change containers with quant_environment, and the database size with quant_application_database.")
+		}
+	}
+}
+
+func createOnlyAttrChanged(ctx context.Context, req resource.ModifyPlanRequest, p path.Path) bool {
+	var planned, prior attr.Value
+	if req.Plan.GetAttribute(ctx, p, &planned).HasError() || req.State.GetAttribute(ctx, p, &prior).HasError() {
+		return false
+	}
+	if planned == nil || prior == nil || prior.IsNull() || planned.IsUnknown() {
+		return false
+	}
+	return !equalIgnoringUnknowns(ctx, planned, prior)
+}
+
+// equalIgnoringUnknowns compares a planned value with the prior one. An
+// unknown part of the plan (a nested computed value) matches the prior value.
+func equalIgnoringUnknowns(ctx context.Context, planned, prior attr.Value) bool {
+	ptv, err := planned.ToTerraformValue(ctx)
+	if err != nil {
+		return false
+	}
+	rtv, err := prior.ToTerraformValue(ctx)
+	if err != nil {
+		return false
+	}
+	filled, err := tftypes.Transform(ptv, func(p *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
+		return priorIfUnknown(rtv, p, v), nil
+	})
+	return err == nil && filled.Equal(rtv)
+}
+
+func priorIfUnknown(prior tftypes.Value, p *tftypes.AttributePath, v tftypes.Value) tftypes.Value {
+	if v.IsKnown() {
+		return v
+	}
+	found, _, err := tftypes.WalkAttributePath(prior, p)
+	if pv, ok := found.(tftypes.Value); ok && err == nil {
+		return pv
+	}
+	return v
 }

@@ -59,7 +59,7 @@ resource "quant_application" "example" {
 ### Required
 
 * `app_name` (String) - (Required) Application name.
-* `compose_definition` (Object) - (Required) Container definition for the application: containers, capacity, and networking.
+* `compose_definition` (Object) - (Required) Container definition for the application: containers, capacity, and networking. Used when the application is created. The API does not return it, so the state keeps the configured value. A later change is stored in the state and the plan shows a warning, but the application does not change: change containers with `quant_environment`.
   * `architecture` (String) - (Optional) CPU architecture (X86_64 or ARM64).
   * `containers` (List of Object) - (Optional) Containers in the task.
     * `command` (List of String) - (Optional) Command to run, as a list of arguments.
@@ -114,7 +114,7 @@ resource "quant_application" "example" {
 ### Optional
 
 * `application` (String) - (Optional) The application ID.
-* `database` (Object) - (Optional) Optional database configuration, used when the application is created. The API does not return it, so the state keeps the configured value. To change the size of the database later, use `quant_application_database`.
+* `database` (Object) - (Optional) Optional database configuration, used when the application is created. The API does not return it, so the state keeps the configured value. A later change shows a warning and does nothing: to change the size of the database, use `quant_application_database`.
   * `engine` (String) - (Optional) Database engine type (MySQL 8.4, Postgres). Valid values: `mysql`, `postgres`. Defaults to `mysql`.
   * `instance_class` (String) - (Optional) Database instance class (database size class). Defaults to `db.t4g.micro`.
   * `multi_az` (Boolean) - (Optional) Enable a high-availability standby (higher availability and cost). Defaults to `false`.
