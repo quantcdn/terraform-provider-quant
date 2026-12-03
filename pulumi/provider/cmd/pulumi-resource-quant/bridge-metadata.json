@@ -491,6 +491,23 @@
                     "method_is_not": {
                         "maxItemsOne": false
                     },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "traffic_source_is": {
                         "maxItemsOne": false
                     },
@@ -537,6 +554,23 @@
                     },
                     "method_is_not": {
                         "maxItemsOne": false
+                    },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "traffic_source_is": {
                         "maxItemsOne": false
@@ -585,6 +619,23 @@
                     "method_is_not": {
                         "maxItemsOne": false
                     },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "traffic_source_is": {
                         "maxItemsOne": false
                     },
@@ -631,6 +682,23 @@
                     },
                     "method_is_not": {
                         "maxItemsOne": false
+                    },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "traffic_source_is": {
                         "maxItemsOne": false
@@ -679,6 +747,23 @@
                     "method_is_not": {
                         "maxItemsOne": false
                     },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "traffic_source_is": {
                         "maxItemsOne": false
                     },
@@ -725,6 +810,23 @@
                     },
                     "method_is_not": {
                         "maxItemsOne": false
+                    },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "traffic_source_is": {
                         "maxItemsOne": false
@@ -826,6 +928,23 @@
                     "proxy_strip_request_headers": {
                         "maxItemsOne": false
                     },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "static_error_page_status_codes": {
                         "maxItemsOne": false
                     },
@@ -904,6 +1023,23 @@
                     "method_is_not": {
                         "maxItemsOne": false
                     },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "traffic_source_is": {
                         "maxItemsOne": false
                     },
@@ -950,6 +1086,23 @@
                     },
                     "method_is_not": {
                         "maxItemsOne": false
+                    },
+                    "schedule": {
+                        "fields": {
+                            "once": {
+                                "maxItemsOne": false
+                            },
+                            "weekly": {
+                                "maxItemsOne": false,
+                                "elem": {
+                                    "fields": {
+                                        "days": {
+                                            "maxItemsOne": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "traffic_source_is": {
                         "maxItemsOne": false
