@@ -38,7 +38,9 @@ func (r *environmentResource) Metadata(ctx context.Context, req resource.Metadat
 }
 
 func (r *environmentResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = resource_environment.EnvironmentResourceSchema(ctx)
+	s := resource_environment.EnvironmentResourceSchema(ctx)
+	optionalEnvironmentDatabase(s.Attributes)
+	resp.Schema = s
 }
 
 func (r *environmentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -219,6 +221,15 @@ func callEnvironmentCreateAPI(ctx context.Context, r *environmentResource, data 
 			spot := quantadmingo.NewSpotConfiguration(data.SpotConfiguration.Strategy.ValueString())
 			sdkReq.SpotConfiguration = spot
 		}
+	}
+
+	dbReq, d := environmentDatabaseRequest(ctx, data.Database, data.Database.CopyFrom)
+	diags.Append(d...)
+	if diags.HasError() {
+		return
+	}
+	if dbReq != nil {
+		sdkReq.SetDatabase(*dbReq)
 	}
 
 	// Environment variables — now a types.List of nested EnvironmentValue objects.
