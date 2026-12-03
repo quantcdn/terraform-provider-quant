@@ -542,7 +542,7 @@ func TestDataSource_GetKvLedgerTokens(t *testing.T) {
 
 func TestProviderInfo_HandRegisteredKVResources(t *testing.T) {
 	info := Provider()
-	for tf, tok := range map[string]string{"quant_kv_index": "quant:index:KvIndex", "quant_kv_ledger": "quant:index:KvLedger", "quant_ai_auto_mode": "quant:index:AiAutoMode"} {
+	for tf, tok := range map[string]string{"quant_kv_index": "quant:index:KvIndex", "quant_kv_ledger": "quant:index:KvLedger", "quant_ai_auto_mode": "quant:index:AiAutoMode", "quant_application_database": "quant:index:ApplicationDatabase"} {
 		res, ok := info.Resources[tf]
 		require.True(t, ok, "%s not mapped", tf)
 		assert.Equal(t, tok, string(res.Tok))

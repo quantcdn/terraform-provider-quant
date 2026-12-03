@@ -8,6 +8,11 @@ on:
         required: false
         default: 'all'
         type: string
+      app_database:
+        description: 'Also run TestE2E_AppDatabase: creates and deletes an RDS instance (about 10 minutes). Use stacks = AppDatabase to run it alone.'
+        required: false
+        default: false
+        type: boolean
   # Called by release.yml on a v* tag, BEFORE any artifact is built or
   # published. A failing E2E therefore blocks the release.
   #
@@ -61,6 +66,8 @@ jobs:
           QUANTCDN_E2E_REGION: ${{ vars.QUANTCDN_E2E_REGION }}
           # Fail instead of skipping when the staging credentials are missing.
           E2E_REQUIRED: '1'
+          # Opt-in: the release run (workflow_call) never sets it.
+          E2E_APP_DATABASE: ${{ inputs.app_database && '1' || '' }}
           # Through env, not inline: an input in the script is shell injection.
           STACKS: ${{ inputs.stacks || 'all' }}
         run: |
