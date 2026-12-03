@@ -36,6 +36,7 @@ func (r *ruleAuthResource) Metadata(ctx context.Context, req resource.MetadataRe
 
 func (r *ruleAuthResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_auth.RuleAuthResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -154,7 +155,7 @@ func (r *ruleAuthResource) ImportState(ctx context.Context, req resource.ImportS
 func callRuleAuthCreateAPI(ctx context.Context, r *ruleAuthResource, rule *resource_rule_auth.RuleAuthModel) (diags diag.Diagnostics) {
 	req := quantadmingo.NewV2RuleAuthRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}
@@ -255,7 +256,7 @@ func callRuleAuthReadAPI(ctx context.Context, r *ruleAuthResource, rule *resourc
 		return
 	}
 
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	rule.Uuid = types.StringValue(api.Uuid)
 	rule.RuleId = types.StringValue(api.GetRuleId())
@@ -294,7 +295,7 @@ func callRuleAuthUpdateAPI(ctx context.Context, r *ruleAuthResource, rule *resou
 
 	req := quantadmingo.NewV2RuleAuthRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}

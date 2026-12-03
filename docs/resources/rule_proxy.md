@@ -279,6 +279,31 @@ These fields instruct the backend to compute application proxy settings. They ar
   * `period` - (Optional) Notification period in seconds. Defaults to `60`.
   * `slack_webhook` - (Optional) Slack webhook URL.
 
+### Schedule
+
+* `schedule` (Attributes) - (Optional) When the rule applies. Without a schedule the rule always applies. Removing the block clears the schedule. While rule schedules are not enabled on the platform, the API rejects a schedule with a 422.
+  * `timezone` (String) - (Required) IANA time zone, for example `Australia/Melbourne`.
+  * `mode` (String) - (Required) `active_during`: the rule applies only inside the windows. `inactive_during`: the rule applies only outside them.
+  * `weekly` (Attributes List) - (Optional) Up to 50 weekly windows in local wall time.
+    * `days` (List of String) - (Required) Lower-case day names: `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`.
+    * `start` (String) - (Required) `HH:MM`, inclusive.
+    * `end` (String) - (Required) `HH:MM` or `24:00`, exclusive. An end that is not later than the start crosses midnight. Equal start and end is a 24-hour window.
+  * `once` (Attributes List) - (Optional) Up to 50 one-off ranges in local wall time.
+    * `start` (String) - (Required) `YYYY-MM-DDTHH:MM`, inclusive.
+    * `end` (String) - (Required) `YYYY-MM-DDTHH:MM`, exclusive.
+
+A schedule with no windows is the same as no schedule: the rule always applies.
+
+```hcl
+  schedule = {
+    timezone = "Australia/Melbourne"
+    mode     = "active_during"
+    weekly = [
+      { days = ["mon", "tue", "wed", "thu", "fri"], start = "09:00", end = "17:00" }
+    ]
+  }
+```
+
 ## Import
 
 Proxy rules can be imported using the following format:

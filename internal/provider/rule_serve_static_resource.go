@@ -36,6 +36,7 @@ func (r *ruleServeStaticResource) Metadata(ctx context.Context, req resource.Met
 
 func (r *ruleServeStaticResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_serve_static.RuleServeStaticResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -154,7 +155,7 @@ func (r *ruleServeStaticResource) ImportState(ctx context.Context, req resource.
 func callRuleServeStaticCreateAPI(ctx context.Context, r *ruleServeStaticResource, rule *resource_rule_serve_static.RuleServeStaticModel) (diags diag.Diagnostics) {
 	req := quantadmingo.NewV2RuleServeStaticRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}
@@ -254,7 +255,7 @@ func callRuleServeStaticReadAPI(ctx context.Context, r *ruleServeStaticResource,
 		return
 	}
 
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	rule.Uuid = types.StringValue(api.Uuid)
 	rule.RuleId = types.StringValue(api.GetRuleId())
@@ -292,7 +293,7 @@ func callRuleServeStaticUpdateAPI(ctx context.Context, r *ruleServeStaticResourc
 
 	req := quantadmingo.NewV2RuleServeStaticRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}

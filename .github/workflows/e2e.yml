@@ -74,8 +74,8 @@ jobs:
           if [ "$STACKS" = "all" ]; then
             go test -v -tags=e2e -timeout=45m ./e2e/
           else
-            # Convert comma-separated stack names to -run regex
-            # e.g. "project,domain" → "TestE2E_(Project|Domain)"
-            PATTERN=$(echo "$STACKS" | sed 's/\b\w/\U&/g; s/,/|/g; s/app-stack/AppStack/g')
-            go test -v -tags=e2e -timeout=45m -run "TestE2E_($PATTERN)" ./e2e/
+            # Comma-separated stack names to a case-insensitive -run regex, so
+            # "project,app-stack,ai" runs TestE2E_Project, TestE2E_AppStack and TestE2E_AI*.
+            PATTERN=$(echo "$STACKS" | tr -d ' -' | tr ',' '|')
+            go test -v -tags=e2e -timeout=45m -run "(?i)TestE2E_($PATTERN)" ./e2e/
           fi

@@ -572,6 +572,46 @@ func EnvironmentResourceSchema(ctx context.Context) schema.Schema {
 				Description:         "Scheduled cron jobs",
 				MarkdownDescription: "Scheduled cron jobs",
 			},
+			"database": schema.SingleNestedAttribute{
+				Attributes: map[string]schema.Attribute{
+					"copy_from": schema.SingleNestedAttribute{
+						Attributes: map[string]schema.Attribute{
+							"mtk_config": schema.StringAttribute{
+								Optional:            true,
+								Computed:            true,
+								Description:         "Optional. Base64 MTK YAML, as the database sync endpoint takes.",
+								MarkdownDescription: "Optional. Base64 MTK YAML, as the database sync endpoint takes.",
+								Validators: []validator.String{
+									stringvalidator.LengthBetween(1, 6000),
+								},
+							},
+							"source_environment": schema.StringAttribute{
+								Required:            true,
+								Description:         "The environment to copy the database from. Must exist and must not be the new environment.",
+								MarkdownDescription: "The environment to copy the database from. Must exist and must not be the new environment.",
+							},
+						},
+						CustomType: CopyFromType{
+							ObjectType: types.ObjectType{
+								AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+							},
+						},
+						Optional:            true,
+						Computed:            true,
+						Description:         "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the trigger_sync permission (and trigger_prod_sync with a write token when the new environment is production), else 403.",
+						MarkdownDescription: "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the trigger_sync permission (and trigger_prod_sync with a write token when the new environment is production), else 403.",
+					},
+				},
+				CustomType: DatabaseType{
+					ObjectType: types.ObjectType{
+						AttrTypes: DatabaseValue{}.AttributeTypes(ctx),
+					},
+				},
+				Optional:            true,
+				Computed:            true,
+				Description:         "Optional database settings for the new environment",
+				MarkdownDescription: "Optional database settings for the new environment",
+			},
 			"deployment_failure_reason": schema.StringAttribute{
 				Computed:            true,
 				Description:         "Reason for deployment failure",
@@ -837,6 +877,7 @@ type EnvironmentModel struct {
 	ContainerNames            types.List             `tfsdk:"container_names"`
 	CreatedAt                 types.String           `tfsdk:"created_at"`
 	Cron                      types.List             `tfsdk:"cron"`
+	Database                  DatabaseValue          `tfsdk:"database"`
 	DeploymentFailureReason   types.String           `tfsdk:"deployment_failure_reason"`
 	DeploymentFailureType     types.String           `tfsdk:"deployment_failure_type"`
 	DeploymentStatus          types.String           `tfsdk:"deployment_status"`
@@ -8873,6 +8914,736 @@ func (v LastRunValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 		"exit_code":     basetypes.Int64Type{},
 		"run_id":        basetypes.StringType{},
 		"status":        basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = DatabaseType{}
+
+type DatabaseType struct {
+	basetypes.ObjectType
+}
+
+func (t DatabaseType) Equal(o attr.Type) bool {
+	other, ok := o.(DatabaseType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t DatabaseType) String() string {
+	return "DatabaseType"
+}
+
+func (t DatabaseType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	copyFromAttribute, ok := attributes["copy_from"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`copy_from is missing from object`)
+
+		return nil, diags
+	}
+
+	copyFromVal, ok := copyFromAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`copy_from expected to be basetypes.ObjectValue, was: %T`, copyFromAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return DatabaseValue{
+		CopyFrom: copyFromVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewDatabaseValueNull() DatabaseValue {
+	return DatabaseValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewDatabaseValueUnknown() DatabaseValue {
+	return DatabaseValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewDatabaseValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (DatabaseValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing DatabaseValue Attribute Value",
+				"While creating a DatabaseValue value, a missing attribute value was detected. "+
+					"A DatabaseValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid DatabaseValue Attribute Type",
+				"While creating a DatabaseValue value, an invalid attribute value was detected. "+
+					"A DatabaseValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra DatabaseValue Attribute Value",
+				"While creating a DatabaseValue value, an extra attribute value was detected. "+
+					"A DatabaseValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra DatabaseValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	copyFromAttribute, ok := attributes["copy_from"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`copy_from is missing from object`)
+
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	copyFromVal, ok := copyFromAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`copy_from expected to be basetypes.ObjectValue, was: %T`, copyFromAttribute))
+	}
+
+	if diags.HasError() {
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	return DatabaseValue{
+		CopyFrom: copyFromVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewDatabaseValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) DatabaseValue {
+	object, diags := NewDatabaseValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewDatabaseValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t DatabaseType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewDatabaseValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewDatabaseValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewDatabaseValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewDatabaseValueMust(DatabaseValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t DatabaseType) ValueType(ctx context.Context) attr.Value {
+	return DatabaseValue{}
+}
+
+var _ basetypes.ObjectValuable = DatabaseValue{}
+
+type DatabaseValue struct {
+	CopyFrom basetypes.ObjectValue `tfsdk:"copy_from"`
+	state    attr.ValueState
+}
+
+func (v DatabaseValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 1)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["copy_from"] = basetypes.ObjectType{
+		AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 1)
+
+		val, err = v.CopyFrom.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["copy_from"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v DatabaseValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v DatabaseValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v DatabaseValue) String() string {
+	return "DatabaseValue"
+}
+
+func (v DatabaseValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var copyFrom basetypes.ObjectValue
+
+	if v.CopyFrom.IsNull() {
+		copyFrom = types.ObjectNull(
+			CopyFromValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.CopyFrom.IsUnknown() {
+		copyFrom = types.ObjectUnknown(
+			CopyFromValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.CopyFrom.IsNull() && !v.CopyFrom.IsUnknown() {
+		copyFrom = types.ObjectValueMust(
+			CopyFromValue{}.AttributeTypes(ctx),
+			v.CopyFrom.Attributes(),
+		)
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"copy_from": basetypes.ObjectType{
+			AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+		},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"copy_from": copyFrom,
+		})
+
+	return objVal, diags
+}
+
+func (v DatabaseValue) Equal(o attr.Value) bool {
+	other, ok := o.(DatabaseValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.CopyFrom.Equal(other.CopyFrom) {
+		return false
+	}
+
+	return true
+}
+
+func (v DatabaseValue) Type(ctx context.Context) attr.Type {
+	return DatabaseType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v DatabaseValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"copy_from": basetypes.ObjectType{
+			AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+		},
+	}
+}
+
+var _ basetypes.ObjectTypable = CopyFromType{}
+
+type CopyFromType struct {
+	basetypes.ObjectType
+}
+
+func (t CopyFromType) Equal(o attr.Type) bool {
+	other, ok := o.(CopyFromType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t CopyFromType) String() string {
+	return "CopyFromType"
+}
+
+func (t CopyFromType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	mtkConfigAttribute, ok := attributes["mtk_config"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mtk_config is missing from object`)
+
+		return nil, diags
+	}
+
+	mtkConfigVal, ok := mtkConfigAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mtk_config expected to be basetypes.StringValue, was: %T`, mtkConfigAttribute))
+	}
+
+	sourceEnvironmentAttribute, ok := attributes["source_environment"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`source_environment is missing from object`)
+
+		return nil, diags
+	}
+
+	sourceEnvironmentVal, ok := sourceEnvironmentAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`source_environment expected to be basetypes.StringValue, was: %T`, sourceEnvironmentAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return CopyFromValue{
+		MtkConfig:         mtkConfigVal,
+		SourceEnvironment: sourceEnvironmentVal,
+		state:             attr.ValueStateKnown,
+	}, diags
+}
+
+func NewCopyFromValueNull() CopyFromValue {
+	return CopyFromValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewCopyFromValueUnknown() CopyFromValue {
+	return CopyFromValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewCopyFromValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (CopyFromValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing CopyFromValue Attribute Value",
+				"While creating a CopyFromValue value, a missing attribute value was detected. "+
+					"A CopyFromValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid CopyFromValue Attribute Type",
+				"While creating a CopyFromValue value, an invalid attribute value was detected. "+
+					"A CopyFromValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra CopyFromValue Attribute Value",
+				"While creating a CopyFromValue value, an extra attribute value was detected. "+
+					"A CopyFromValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra CopyFromValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	mtkConfigAttribute, ok := attributes["mtk_config"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mtk_config is missing from object`)
+
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	mtkConfigVal, ok := mtkConfigAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mtk_config expected to be basetypes.StringValue, was: %T`, mtkConfigAttribute))
+	}
+
+	sourceEnvironmentAttribute, ok := attributes["source_environment"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`source_environment is missing from object`)
+
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	sourceEnvironmentVal, ok := sourceEnvironmentAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`source_environment expected to be basetypes.StringValue, was: %T`, sourceEnvironmentAttribute))
+	}
+
+	if diags.HasError() {
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	return CopyFromValue{
+		MtkConfig:         mtkConfigVal,
+		SourceEnvironment: sourceEnvironmentVal,
+		state:             attr.ValueStateKnown,
+	}, diags
+}
+
+func NewCopyFromValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) CopyFromValue {
+	object, diags := NewCopyFromValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewCopyFromValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t CopyFromType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewCopyFromValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewCopyFromValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewCopyFromValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewCopyFromValueMust(CopyFromValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t CopyFromType) ValueType(ctx context.Context) attr.Value {
+	return CopyFromValue{}
+}
+
+var _ basetypes.ObjectValuable = CopyFromValue{}
+
+type CopyFromValue struct {
+	MtkConfig         basetypes.StringValue `tfsdk:"mtk_config"`
+	SourceEnvironment basetypes.StringValue `tfsdk:"source_environment"`
+	state             attr.ValueState
+}
+
+func (v CopyFromValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["mtk_config"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["source_environment"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.MtkConfig.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["mtk_config"] = val
+
+		val, err = v.SourceEnvironment.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["source_environment"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v CopyFromValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v CopyFromValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v CopyFromValue) String() string {
+	return "CopyFromValue"
+}
+
+func (v CopyFromValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"mtk_config":         basetypes.StringType{},
+		"source_environment": basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"mtk_config":         v.MtkConfig,
+			"source_environment": v.SourceEnvironment,
+		})
+
+	return objVal, diags
+}
+
+func (v CopyFromValue) Equal(o attr.Value) bool {
+	other, ok := o.(CopyFromValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.MtkConfig.Equal(other.MtkConfig) {
+		return false
+	}
+
+	if !v.SourceEnvironment.Equal(other.SourceEnvironment) {
+		return false
+	}
+
+	return true
+}
+
+func (v CopyFromValue) Type(ctx context.Context) attr.Type {
+	return CopyFromType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v CopyFromValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"mtk_config":         basetypes.StringType{},
+		"source_environment": basetypes.StringType{},
 	}
 }
 

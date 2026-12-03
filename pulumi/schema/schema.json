@@ -2152,6 +2152,31 @@
                 }
             }
         },
+        "quant:index/EnvironmentDatabase:EnvironmentDatabase": {
+            "properties": {
+                "copyFrom": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabaseCopyFrom:EnvironmentDatabaseCopyFrom",
+                    "description": "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the\u003cspan pulumi-lang-nodejs=\" triggerSync \" pulumi-lang-dotnet=\" TriggerSync \" pulumi-lang-go=\" triggerSync \" pulumi-lang-python=\" trigger_sync \" pulumi-lang-yaml=\" triggerSync \" pulumi-lang-java=\" triggerSync \" pulumi-lang-hcl=\" trigger_sync \"\u003e triggerSync \u003c/span\u003epermission (and\u003cspan pulumi-lang-nodejs=\" triggerProdSync \" pulumi-lang-dotnet=\" TriggerProdSync \" pulumi-lang-go=\" triggerProdSync \" pulumi-lang-python=\" trigger_prod_sync \" pulumi-lang-yaml=\" triggerProdSync \" pulumi-lang-java=\" triggerProdSync \" pulumi-lang-hcl=\" trigger_prod_sync \"\u003e triggerProdSync \u003c/span\u003ewith a write token when the new environment is production), else 403.\n"
+                }
+            },
+            "type": "object"
+        },
+        "quant:index/EnvironmentDatabaseCopyFrom:EnvironmentDatabaseCopyFrom": {
+            "properties": {
+                "mtkConfig": {
+                    "type": "string",
+                    "description": "Optional. Base64 MTK YAML, as the database sync endpoint takes.\n"
+                },
+                "sourceEnvironment": {
+                    "type": "string",
+                    "description": "The environment to copy the database from. Must exist and must not be the new environment.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "sourceEnvironment"
+            ]
+        },
         "quant:index/EnvironmentEnvironment:EnvironmentEnvironment": {
             "properties": {
                 "name": {
@@ -2424,6 +2449,78 @@
                 }
             }
         },
+        "quant:index/RuleAuthSchedule:RuleAuthSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleAuthScheduleOnce:RuleAuthScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleAuthScheduleWeekly:RuleAuthScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleAuthScheduleOnce:RuleAuthScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleAuthScheduleWeekly:RuleAuthScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleBotChallengeActionConfig:RuleBotChallengeActionConfig": {
             "properties": {
                 "robotChallengeChallengeTtl": {
@@ -2437,6 +2534,10 @@
                 "robotChallengeVerificationTtl": {
                     "type": "integer",
                     "description": "Verification TTL in seconds\n"
+                },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeActionConfigRobotChallengeVerifiedBots:RuleBotChallengeActionConfigRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged.\n"
                 }
             },
             "type": "object",
@@ -2445,10 +2546,155 @@
                     "requiredOutputs": [
                         "robotChallengeChallengeTtl",
                         "robotChallengeType",
-                        "robotChallengeVerificationTtl"
+                        "robotChallengeVerificationTtl",
+                        "robotChallengeVerifiedBots"
                     ]
                 }
             }
+        },
+        "quant:index/RuleBotChallengeActionConfigRobotChallengeVerifiedBots:RuleBotChallengeActionConfigRobotChallengeVerifiedBots": {
+            "properties": {
+                "aiSearch": {
+                    "type": "string",
+                    "description": "AI search and user fetchers: OAI-SearchBot, ChatGPT-User, PerplexityBot, Meta-ExternalFetcher\n"
+                },
+                "monitor": {
+                    "type": "string",
+                    "description": "Uptime monitors: UptimeRobot, Pingdom\n"
+                },
+                "other": {
+                    "type": "string",
+                    "description": "Other verified bots: AdsBot-Google, Mediapartners-Google, GoogleOther, adidxbot\n"
+                },
+                "preview": {
+                    "type": "string",
+                    "description": "Link previews: Facebook, WhatsApp, LinkedIn, X, Telegram, BingPreview\n"
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Search crawlers: Googlebot, Bingbot, Applebot, DuckDuckBot, Yandex, Baidu\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "aiSearch",
+                        "monitor",
+                        "other",
+                        "preview",
+                        "search"
+                    ]
+                }
+            }
+        },
+        "quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots": {
+            "properties": {
+                "aiSearch": {
+                    "type": "string",
+                    "description": "AI search and user fetchers: OAI-SearchBot, ChatGPT-User, PerplexityBot, Meta-ExternalFetcher\n"
+                },
+                "monitor": {
+                    "type": "string",
+                    "description": "Uptime monitors: UptimeRobot, Pingdom\n"
+                },
+                "other": {
+                    "type": "string",
+                    "description": "Other verified bots: AdsBot-Google, Mediapartners-Google, GoogleOther, adidxbot\n"
+                },
+                "preview": {
+                    "type": "string",
+                    "description": "Link previews: Facebook, WhatsApp, LinkedIn, X, Telegram, BingPreview\n"
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Search crawlers: Googlebot, Bingbot, Applebot, DuckDuckBot, Yandex, Baidu\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "aiSearch",
+                        "monitor",
+                        "other",
+                        "preview",
+                        "search"
+                    ]
+                }
+            }
+        },
+        "quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeScheduleOnce:RuleBotChallengeScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeScheduleWeekly:RuleBotChallengeScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleBotChallengeScheduleOnce:RuleBotChallengeScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleBotChallengeScheduleWeekly:RuleBotChallengeScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleContentFilterActionConfig:RuleContentFilterActionConfig": {
             "properties": {
@@ -2465,6 +2711,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleContentFilterScheduleOnce:RuleContentFilterScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleContentFilterScheduleWeekly:RuleContentFilterScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleContentFilterScheduleOnce:RuleContentFilterScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleContentFilterScheduleWeekly:RuleContentFilterScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleCustomResponseActionConfig:RuleCustomResponseActionConfig": {
             "properties": {
@@ -2487,6 +2805,78 @@
                 }
             }
         },
+        "quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseScheduleOnce:RuleCustomResponseScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseScheduleWeekly:RuleCustomResponseScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleCustomResponseScheduleOnce:RuleCustomResponseScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleCustomResponseScheduleWeekly:RuleCustomResponseScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleFunctionActionConfig:RuleFunctionActionConfig": {
             "properties": {
                 "fnUuid": {
@@ -2502,6 +2892,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleFunctionSchedule:RuleFunctionSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleFunctionScheduleOnce:RuleFunctionScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleFunctionScheduleWeekly:RuleFunctionScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleFunctionScheduleOnce:RuleFunctionScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleFunctionScheduleWeekly:RuleFunctionScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleHeadersActionConfig:RuleHeadersActionConfig": {
             "properties": {
@@ -2521,6 +2983,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleHeadersSchedule:RuleHeadersSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleHeadersScheduleOnce:RuleHeadersScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleHeadersScheduleWeekly:RuleHeadersScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleHeadersScheduleOnce:RuleHeadersScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleHeadersScheduleWeekly:RuleHeadersScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleProxyActionConfig:RuleProxyActionConfig": {
             "properties": {
@@ -2973,6 +3507,78 @@
                 }
             }
         },
+        "quant:index/RuleProxySchedule:RuleProxySchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleProxyScheduleOnce:RuleProxyScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleProxyScheduleWeekly:RuleProxyScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleProxyScheduleOnce:RuleProxyScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleProxyScheduleWeekly:RuleProxyScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleProxyWafConfig:RuleProxyWafConfig": {
             "properties": {
                 "allowIps": {
@@ -3222,6 +3828,78 @@
                 }
             }
         },
+        "quant:index/RuleRedirectSchedule:RuleRedirectSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleRedirectScheduleOnce:RuleRedirectScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleRedirectScheduleWeekly:RuleRedirectScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleRedirectScheduleOnce:RuleRedirectScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleRedirectScheduleWeekly:RuleRedirectScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleServeStaticActionConfig:RuleServeStaticActionConfig": {
             "properties": {
                 "staticFilePath": {
@@ -3237,6 +3915,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleServeStaticScheduleOnce:RuleServeStaticScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleServeStaticScheduleWeekly:RuleServeStaticScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleServeStaticScheduleOnce:RuleServeStaticScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleServeStaticScheduleWeekly:RuleServeStaticScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/SlackBotAgentAccessControl:SlackBotAgentAccessControl": {
             "type": "object"
@@ -6546,6 +7296,10 @@
                     },
                     "description": "Scheduled cron jobs"
                 },
+                "database": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                    "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
+                },
                 "deploymentFailureReason": {
                     "type": "string",
                     "description": "Reason for deployment failure"
@@ -6699,6 +7453,10 @@
                 "composeDefinition": {
                     "$ref": "#/types/quant:index/EnvironmentComposeDefinition:EnvironmentComposeDefinition"
                 },
+                "database": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                    "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
+                },
                 "envName": {
                     "type": "string",
                     "description": "Environment name (e.g., 'staging', 'development')"
@@ -6781,6 +7539,10 @@
                             "$ref": "#/types/quant:index/EnvironmentCron:EnvironmentCron"
                         },
                         "description": "Scheduled cron jobs"
+                    },
+                    "database": {
+                        "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                        "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
                     },
                     "deploymentFailureReason": {
                         "type": "string",
@@ -7952,6 +8714,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8152,6 +8918,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8339,6 +9109,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8518,6 +9292,10 @@
                     "type": "integer",
                     "description": "Verification TTL in seconds"
                 },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                },
                 "rule": {
                     "type": "string",
                     "description": "Rule identifier"
@@ -8525,6 +9303,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -8603,6 +9385,7 @@
                 "robotChallengeChallengeTtl",
                 "robotChallengeType",
                 "robotChallengeVerificationTtl",
+                "robotChallengeVerifiedBots",
                 "rule",
                 "ruleId",
                 "trafficSource",
@@ -8727,9 +9510,17 @@
                     "type": "integer",
                     "description": "Verification TTL in seconds"
                 },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                },
                 "rule": {
                     "type": "string",
                     "description": "Rule identifier"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -8913,6 +9704,10 @@
                         "type": "integer",
                         "description": "Verification TTL in seconds"
                     },
+                    "robotChallengeVerifiedBots": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                        "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                    },
                     "rule": {
                         "type": "string",
                         "description": "Rule identifier"
@@ -8920,6 +9715,10 @@
                     "ruleId": {
                         "type": "string",
                         "description": "Rule ID"
+                    },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                     },
                     "trafficSource": {
                         "type": "string",
@@ -9099,6 +9898,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -9295,6 +10098,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -9476,6 +10283,10 @@
                     "ruleId": {
                         "type": "string",
                         "description": "Rule ID"
+                    },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                     },
                     "trafficSource": {
                         "type": "string",
@@ -9663,6 +10474,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "statusCode": {
                     "type": "integer",
@@ -9874,6 +10689,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "statusCode": {
                     "type": "integer",
                     "description": "Legacy field for status code (deprecated)"
@@ -10068,6 +10887,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "statusCode": {
                         "type": "integer",
                         "description": "Legacy field for status code (deprecated)"
@@ -10250,6 +11073,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -10446,6 +11273,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -10628,6 +11459,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -10809,6 +11644,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -11007,6 +11846,10 @@
                 "rule": {
                     "type": "string",
                     "description": "Rule identifier"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -11192,6 +12035,10 @@
                     "ruleId": {
                         "type": "string",
                         "description": "Rule ID"
+                    },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                     },
                     "trafficSource": {
                         "type": "string",
@@ -11460,6 +12307,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "staticErrorPage": {
                     "type": "string",
@@ -11793,6 +12644,10 @@
                 "rule": {
                     "type": "string"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticErrorPage": {
                     "type": "string",
                     "description": "On/off switch, not page content. Send a string: any non-empty string (for example the text true) turns it on; an empty string or null turns it off. Write the text true to enable and an empty string to disable; do not send the text false, because any non-empty string counts as on. A JSON boolean is rejected on write. A boolean stored by the dashboard reads back as the string true, or an empty string when off. When on, an origin response whose status is in\u003cspan pulumi-lang-nodejs=\" staticErrorPageStatusCodes \" pulumi-lang-dotnet=\" StaticErrorPageStatusCodes \" pulumi-lang-go=\" staticErrorPageStatusCodes \" pulumi-lang-python=\" static_error_page_status_codes \" pulumi-lang-yaml=\" staticErrorPageStatusCodes \" pulumi-lang-java=\" staticErrorPageStatusCodes \" pulumi-lang-hcl=\" static_error_page_status_codes \"\u003e staticErrorPageStatusCodes \u003c/span\u003eis replaced by the project's published /_quant\u003cstatus\u003e page (for example /_quant503)."
@@ -12087,6 +12942,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "staticErrorPage": {
                         "type": "string",
                         "description": "On/off switch, not page content. Send a string: any non-empty string (for example the text true) turns it on; an empty string or null turns it off. Write the text true to enable and an empty string to disable; do not send the text false, because any non-empty string counts as on. A JSON boolean is rejected on write. A boolean stored by the dashboard reads back as the string true, or an empty string when off. When on, an origin response whose status is in\u003cspan pulumi-lang-nodejs=\" staticErrorPageStatusCodes \" pulumi-lang-dotnet=\" StaticErrorPageStatusCodes \" pulumi-lang-go=\" staticErrorPageStatusCodes \" pulumi-lang-python=\" static_error_page_status_codes \" pulumi-lang-yaml=\" staticErrorPageStatusCodes \" pulumi-lang-java=\" staticErrorPageStatusCodes \" pulumi-lang-hcl=\" static_error_page_status_codes \"\u003e staticErrorPageStatusCodes \u003c/span\u003eis replaced by the project's published /_quant\u003cstatus\u003e page (for example /_quant503)."
@@ -12290,6 +13149,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -12487,6 +13350,10 @@
                 "rule": {
                     "type": "string"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -12670,6 +13537,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -12844,6 +13715,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "staticFilePath": {
                     "type": "string",
@@ -13040,6 +13915,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticFilePath": {
                     "type": "string",
                     "description": "Path to the static file to serve"
@@ -13221,6 +14100,10 @@
                     "ruleId": {
                         "type": "string",
                         "description": "Rule ID"
+                    },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                     },
                     "staticFilePath": {
                         "type": "string",
