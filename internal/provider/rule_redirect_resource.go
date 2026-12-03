@@ -37,6 +37,7 @@ func (r *ruleRedirectResource) Metadata(ctx context.Context, req resource.Metada
 
 func (r *ruleRedirectResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_redirect.RuleRedirectResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -164,7 +165,7 @@ func callRuleRedirectCreateAPI(ctx context.Context, r *ruleRedirectResource, rul
 	req := quantadmingo.NewV2RuleRedirectRequestWithDefaults()
 
 	// Map simple fields: name, disabled, weight, domain, url
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}
@@ -278,7 +279,7 @@ func callRuleRedirectReadAPI(ctx context.Context, r *ruleRedirectResource, rule 
 
 	// Map simple response fields: name, disabled, weight, domain, url, only_with_cookie
 	// FromSDK handles: string→types.String, bool→types.Bool, int32→types.Int64, []string→types.List
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	// Override fields that need special handling
 	rule.Uuid = types.StringValue(api.Uuid)
@@ -330,7 +331,7 @@ func callRuleRedirectUpdateAPI(ctx context.Context, r *ruleRedirectResource, rul
 	req := quantadmingo.NewV2RuleRedirectRequestWithDefaults()
 
 	// Map simple fields: name, disabled, weight, domain, url
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}

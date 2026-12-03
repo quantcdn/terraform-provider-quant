@@ -36,6 +36,7 @@ func (r *ruleFunctionResource) Metadata(ctx context.Context, req resource.Metada
 
 func (r *ruleFunctionResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_function.RuleFunctionResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -158,7 +159,7 @@ func callRuleFunctionCreateAPI(ctx context.Context, r *ruleFunctionResource, rul
 	req := quantadmingo.NewV2RuleFunctionRequestWithDefaults()
 
 	// Map simple fields: name, disabled, weight, domain, url
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}
@@ -270,7 +271,7 @@ func callRuleFunctionReadAPI(ctx context.Context, r *ruleFunctionResource, rule 
 	}
 
 	// Map simple response fields: name, disabled, weight, domain, url, only_with_cookie
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	// Override fields that need special handling
 	rule.Uuid = types.StringValue(api.Uuid)
@@ -315,7 +316,7 @@ func callRuleFunctionUpdateAPI(ctx context.Context, r *ruleFunctionResource, rul
 	req := quantadmingo.NewV2RuleFunctionRequestWithDefaults()
 
 	// Map simple fields: name, disabled, weight, domain, url
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}

@@ -56,6 +56,7 @@ func (r *ruleProxyResource) Metadata(ctx context.Context, req resource.MetadataR
 
 func (r *ruleProxyResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_proxy.RuleProxyResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	dropThresholdsModeDefault(s.Attributes)
 	resp.Schema = s
@@ -188,7 +189,7 @@ func buildProxyRequest(ctx context.Context, data *resource_rule_proxy.RuleProxyM
 	// FailoverLifetime, ProxyAlertEnabled, WafEnabled, OriginTimeout,
 	// StaticErrorPage, StaticErrorPageStatusCodes
 	// waf_config is caller-handled: it is only sent when waf_enabled is true.
-	diags.Append(mapper.ToSDK(ctx, data, req, "waf_config")...)
+	diags.Append(mapper.ToSDK(ctx, data, req, "waf_config", "schedule")...)
 	if diags.HasError() {
 		return nil, diags
 	}
@@ -316,7 +317,7 @@ func callRuleProxyReadAPI(ctx context.Context, r *ruleProxyResource, data *resou
 	// mapper.FromSDK handles simple response fields: Name, Disabled, Weight,
 	// Domain, Url, OnlyWithCookie, and all top-level string/bool/int/list fields
 	// that have matching getters on V2RuleProxy.
-	diags.Append(mapper.FromSDK(ctx, api, data)...)
+	diags.Append(mapper.FromSDK(ctx, api, data, "schedule")...)
 
 	// Override fields that need special handling
 	data.Uuid = types.StringValue(api.Uuid)

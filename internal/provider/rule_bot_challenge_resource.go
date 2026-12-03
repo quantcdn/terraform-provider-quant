@@ -36,6 +36,8 @@ func (r *ruleBotChallengeResource) Metadata(ctx context.Context, req resource.Me
 
 func (r *ruleBotChallengeResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_bot_challenge.RuleBotChallengeResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
+	defaultVerifiedBots(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -164,7 +166,7 @@ func setBotChallengeTtls(rule *resource_rule_bot_challenge.RuleBotChallengeModel
 func callRuleBotChallengeCreateAPI(ctx context.Context, r *ruleBotChallengeResource, rule *resource_rule_bot_challenge.RuleBotChallengeModel) (diags diag.Diagnostics) {
 	req := quantadmingo.NewV2RuleBotChallengeRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule", "robot_challenge_verified_bots")...)
 	if diags.HasError() {
 		return
 	}
@@ -172,6 +174,7 @@ func callRuleBotChallengeCreateAPI(ctx context.Context, r *ruleBotChallengeResou
 	// Bot challenge specific fields
 	req.SetRobotChallengeType(rule.RobotChallengeType.ValueString())
 	setBotChallengeTtls(rule, req)
+	setVerifiedBots(rule, req)
 
 	diags.Append(buildConditionalListsForRequest(ctx,
 		rule.Country, rule.CountryIs, rule.CountryIsNot,
@@ -233,6 +236,9 @@ func callRuleBotChallengeCreateAPI(ctx context.Context, r *ruleBotChallengeResou
 		&rule.Method, &rule.MethodIs, &rule.MethodIsNot,
 	)...)
 	diags.Append(setRuleExtraConditionsFromAPI(ctx, res, botChallengeExtraConditions(rule))...)
+	vb, d := verifiedBotsFromAPI(ctx, res.ActionConfig)
+	diags.Append(d...)
+	rule.RobotChallengeVerifiedBots = vb
 
 	rule.ActionConfig = resource_rule_bot_challenge.NewActionConfigValueNull()
 
@@ -265,7 +271,7 @@ func callRuleBotChallengeReadAPI(ctx context.Context, r *ruleBotChallengeResourc
 		return
 	}
 
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	rule.Uuid = types.StringValue(api.Uuid)
 	rule.RuleId = types.StringValue(api.GetRuleId())
@@ -287,6 +293,9 @@ func callRuleBotChallengeReadAPI(ctx context.Context, r *ruleBotChallengeResourc
 		&rule.Method, &rule.MethodIs, &rule.MethodIsNot,
 	)...)
 	diags.Append(setRuleExtraConditionsFromAPI(ctx, api, botChallengeExtraConditions(rule))...)
+	vb, d := verifiedBotsFromAPI(ctx, api.ActionConfig)
+	diags.Append(d...)
+	rule.RobotChallengeVerifiedBots = vb
 
 	rule.ActionConfig = resource_rule_bot_challenge.NewActionConfigValueNull()
 
@@ -305,13 +314,14 @@ func callRuleBotChallengeUpdateAPI(ctx context.Context, r *ruleBotChallengeResou
 
 	req := quantadmingo.NewV2RuleBotChallengeRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule", "robot_challenge_verified_bots")...)
 	if diags.HasError() {
 		return
 	}
 
 	req.SetRobotChallengeType(rule.RobotChallengeType.ValueString())
 	setBotChallengeTtls(rule, req)
+	setVerifiedBots(rule, req)
 
 	diags.Append(buildConditionalListsForRequest(ctx,
 		rule.Country, rule.CountryIs, rule.CountryIsNot,
