@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -93,14 +95,19 @@ func RuleProxyResourceSchema(ctx context.Context) schema.Schema {
 					"failover_origin_status_codes": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Computed:            true,
-						Description:         "Status codes for failover (default: 200,404,301,302,304)",
-						MarkdownDescription: "Status codes for failover (default: 200,404,301,302,304)",
+						Description:         "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With failover_mode true, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422 (it would fail over on every response). A PATCH replaces the list.",
+						MarkdownDescription: "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With failover_mode true, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422 (it would fail over on every response). A PATCH replaces the list.",
 					},
 					"failover_origin_ttfb": schema.StringAttribute{
 						Computed:            true,
 						Description:         "Failover TTFB threshold",
 						MarkdownDescription: "Failover TTFB threshold",
 						Default:             stringdefault.StaticString("2000"),
+					},
+					"failover_threshold": schema.Int64Attribute{
+						Computed:            true,
+						Description:         "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3).",
+						MarkdownDescription: "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3).",
 					},
 					"host": schema.StringAttribute{
 						Computed:            true,
@@ -588,8 +595,8 @@ func RuleProxyResourceSchema(ctx context.Context) schema.Schema {
 				ElementType:         types.StringType,
 				Optional:            true,
 				Computed:            true,
-				Description:         "Origin status codes that trigger failover",
-				MarkdownDescription: "Origin status codes that trigger failover",
+				Description:         "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With failover_mode true, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422. A PATCH replaces the list.",
+				MarkdownDescription: "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With failover_mode true, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422. A PATCH replaces the list.",
 			},
 			"failover_origin_ttfb": schema.StringAttribute{
 				Optional:            true,
@@ -597,6 +604,15 @@ func RuleProxyResourceSchema(ctx context.Context) schema.Schema {
 				Description:         "Failover TTFB threshold in milliseconds",
 				MarkdownDescription: "Failover TTFB threshold in milliseconds",
 				Default:             stringdefault.StaticString("2000"),
+			},
+			"failover_threshold": schema.Int64Attribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3).",
+				MarkdownDescription: "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3).",
+				Validators: []validator.Int64{
+					int64validator.Between(1, 100),
+				},
 			},
 			"host": schema.StringAttribute{
 				Optional:            true,
@@ -712,6 +728,110 @@ func RuleProxyResourceSchema(ctx context.Context) schema.Schema {
 				Computed:            true,
 				Description:         "Rule ID",
 				MarkdownDescription: "Rule ID",
+			},
+			"schedule": schema.SingleNestedAttribute{
+				Attributes: map[string]schema.Attribute{
+					"mode": schema.StringAttribute{
+						Required:            true,
+						Description:         "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.",
+						MarkdownDescription: "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.",
+						Validators: []validator.String{
+							stringvalidator.OneOf(
+								"active_during",
+								"inactive_during",
+							),
+						},
+					},
+					"once": schema.ListNestedAttribute{
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"end": schema.StringAttribute{
+									Required:            true,
+									Description:         "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.",
+									MarkdownDescription: "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.",
+									Validators: []validator.String{
+										stringvalidator.RegexMatches(regexp.MustCompile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]$"), ""),
+									},
+								},
+								"start": schema.StringAttribute{
+									Required:            true,
+									Description:         "Local date and time, YYYY-MM-DDTHH:MM, no offset.",
+									MarkdownDescription: "Local date and time, YYYY-MM-DDTHH:MM, no offset.",
+									Validators: []validator.String{
+										stringvalidator.RegexMatches(regexp.MustCompile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]$"), ""),
+									},
+								},
+							},
+							CustomType: OnceType{
+								ObjectType: types.ObjectType{
+									AttrTypes: OnceValue{}.AttributeTypes(ctx),
+								},
+							},
+						},
+						Optional:            true,
+						Computed:            true,
+						Description:         "One-off ranges. Stored as an empty list when omitted.",
+						MarkdownDescription: "One-off ranges. Stored as an empty list when omitted.",
+						Validators: []validator.List{
+							listvalidator.SizeAtMost(50),
+						},
+					},
+					"timezone": schema.StringAttribute{
+						Required:            true,
+						Description:         "IANA time zone name, or UTC. Invalid values return 422.",
+						MarkdownDescription: "IANA time zone name, or UTC. Invalid values return 422.",
+					},
+					"weekly": schema.ListNestedAttribute{
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"days": schema.ListAttribute{
+									ElementType: types.StringType,
+									Required:    true,
+									Validators: []validator.List{
+										listvalidator.SizeAtLeast(1),
+									},
+								},
+								"end": schema.StringAttribute{
+									Required:            true,
+									Description:         "Local time HH:MM, 00:00 to 24:00.",
+									MarkdownDescription: "Local time HH:MM, 00:00 to 24:00.",
+									Validators: []validator.String{
+										stringvalidator.RegexMatches(regexp.MustCompile("^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"), ""),
+									},
+								},
+								"start": schema.StringAttribute{
+									Required:            true,
+									Description:         "Local time HH:MM, 00:00 to 23:59.",
+									MarkdownDescription: "Local time HH:MM, 00:00 to 23:59.",
+									Validators: []validator.String{
+										stringvalidator.RegexMatches(regexp.MustCompile("^([01][0-9]|2[0-3]):[0-5][0-9]$"), ""),
+									},
+								},
+							},
+							CustomType: WeeklyType{
+								ObjectType: types.ObjectType{
+									AttrTypes: WeeklyValue{}.AttributeTypes(ctx),
+								},
+							},
+						},
+						Optional:            true,
+						Computed:            true,
+						Description:         "Weekly windows. Stored as an empty list when omitted.",
+						MarkdownDescription: "Weekly windows. Stored as an empty list when omitted.",
+						Validators: []validator.List{
+							listvalidator.SizeAtMost(50),
+						},
+					},
+				},
+				CustomType: ScheduleType{
+					ObjectType: types.ObjectType{
+						AttrTypes: ScheduleValue{}.AttributeTypes(ctx),
+					},
+				},
+				Optional:            true,
+				Computed:            true,
+				Description:         "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies.",
+				MarkdownDescription: "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies.",
 			},
 			"static_error_page": schema.StringAttribute{
 				Optional:            true,
@@ -1090,8 +1210,8 @@ func RuleProxyResourceSchema(ctx context.Context) schema.Schema {
 			"weight": schema.Int64Attribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last.",
-				MarkdownDescription: "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last.",
+				Description:         "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if `weight` is set in configuration, the next plan shows the difference and apply restores the configured order.",
+				MarkdownDescription: "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if `weight` is set in configuration, the next plan shows the difference and apply restores the configured order.",
 				Validators: []validator.Int64{
 					int64validator.AtLeast(0),
 				},
@@ -1125,6 +1245,7 @@ type RuleProxyModel struct {
 	FailoverMode               types.Bool        `tfsdk:"failover_mode"`
 	FailoverOriginStatusCodes  types.List        `tfsdk:"failover_origin_status_codes"`
 	FailoverOriginTtfb         types.String      `tfsdk:"failover_origin_ttfb"`
+	FailoverThreshold          types.Int64       `tfsdk:"failover_threshold"`
 	Host                       types.String      `tfsdk:"host"`
 	InjectHeaders              types.Map         `tfsdk:"inject_headers"`
 	Ip                         types.String      `tfsdk:"ip"`
@@ -1144,6 +1265,7 @@ type RuleProxyModel struct {
 	ProxyStripRequestHeaders   types.List        `tfsdk:"proxy_strip_request_headers"`
 	Rule                       types.String      `tfsdk:"rule"`
 	RuleId                     types.String      `tfsdk:"rule_id"`
+	Schedule                   ScheduleValue     `tfsdk:"schedule"`
 	StaticErrorPage            types.String      `tfsdk:"static_error_page"`
 	StaticErrorPageStatusCodes types.List        `tfsdk:"static_error_page_status_codes"`
 	To                         types.String      `tfsdk:"to"`
@@ -1417,6 +1539,24 @@ func (t ActionConfigType) ValueFromObject(ctx context.Context, in basetypes.Obje
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`failover_origin_ttfb expected to be basetypes.StringValue, was: %T`, failoverOriginTtfbAttribute))
+	}
+
+	failoverThresholdAttribute, ok := attributes["failover_threshold"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`failover_threshold is missing from object`)
+
+		return nil, diags
+	}
+
+	failoverThresholdVal, ok := failoverThresholdAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`failover_threshold expected to be basetypes.Int64Value, was: %T`, failoverThresholdAttribute))
 	}
 
 	hostAttribute, ok := attributes["host"]
@@ -1725,6 +1865,7 @@ func (t ActionConfigType) ValueFromObject(ctx context.Context, in basetypes.Obje
 		FailoverMode:               failoverModeVal,
 		FailoverOriginStatusCodes:  failoverOriginStatusCodesVal,
 		FailoverOriginTtfb:         failoverOriginTtfbVal,
+		FailoverThreshold:          failoverThresholdVal,
 		Host:                       hostVal,
 		InjectHeaders:              injectHeadersVal,
 		Notify:                     notifyVal,
@@ -2042,6 +2183,24 @@ func NewActionConfigValue(attributeTypes map[string]attr.Type, attributes map[st
 			fmt.Sprintf(`failover_origin_ttfb expected to be basetypes.StringValue, was: %T`, failoverOriginTtfbAttribute))
 	}
 
+	failoverThresholdAttribute, ok := attributes["failover_threshold"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`failover_threshold is missing from object`)
+
+		return NewActionConfigValueUnknown(), diags
+	}
+
+	failoverThresholdVal, ok := failoverThresholdAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`failover_threshold expected to be basetypes.Int64Value, was: %T`, failoverThresholdAttribute))
+	}
+
 	hostAttribute, ok := attributes["host"]
 
 	if !ok {
@@ -2348,6 +2507,7 @@ func NewActionConfigValue(attributeTypes map[string]attr.Type, attributes map[st
 		FailoverMode:               failoverModeVal,
 		FailoverOriginStatusCodes:  failoverOriginStatusCodesVal,
 		FailoverOriginTtfb:         failoverOriginTtfbVal,
+		FailoverThreshold:          failoverThresholdVal,
 		Host:                       hostVal,
 		InjectHeaders:              injectHeadersVal,
 		Notify:                     notifyVal,
@@ -2449,6 +2609,7 @@ type ActionConfigValue struct {
 	FailoverMode               basetypes.BoolValue   `tfsdk:"failover_mode"`
 	FailoverOriginStatusCodes  basetypes.ListValue   `tfsdk:"failover_origin_status_codes"`
 	FailoverOriginTtfb         basetypes.StringValue `tfsdk:"failover_origin_ttfb"`
+	FailoverThreshold          basetypes.Int64Value  `tfsdk:"failover_threshold"`
 	Host                       basetypes.StringValue `tfsdk:"host"`
 	InjectHeaders              basetypes.MapValue    `tfsdk:"inject_headers"`
 	Notify                     basetypes.StringValue `tfsdk:"notify"`
@@ -2469,7 +2630,7 @@ type ActionConfigValue struct {
 }
 
 func (v ActionConfigValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 29)
+	attrTypes := make(map[string]tftypes.Type, 30)
 
 	var val tftypes.Value
 	var err error
@@ -2489,6 +2650,7 @@ func (v ActionConfigValue) ToTerraformValue(ctx context.Context) (tftypes.Value,
 		ElemType: types.StringType,
 	}.TerraformType(ctx)
 	attrTypes["failover_origin_ttfb"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["failover_threshold"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["host"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["inject_headers"] = basetypes.MapType{
 		ElemType: types.StringType,
@@ -2524,7 +2686,7 @@ func (v ActionConfigValue) ToTerraformValue(ctx context.Context) (tftypes.Value,
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 29)
+		vals := make(map[string]tftypes.Value, 30)
 
 		val, err = v.ApplicationContainer.ToTerraformValue(ctx)
 
@@ -2629,6 +2791,14 @@ func (v ActionConfigValue) ToTerraformValue(ctx context.Context) (tftypes.Value,
 		}
 
 		vals["failover_origin_ttfb"] = val
+
+		val, err = v.FailoverThreshold.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["failover_threshold"] = val
 
 		val, err = v.Host.ToTerraformValue(ctx)
 
@@ -2879,6 +3049,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 				ElemType: types.StringType,
 			},
 			"failover_origin_ttfb": basetypes.StringType{},
+			"failover_threshold":   basetypes.Int64Type{},
 			"host":                 basetypes.StringType{},
 			"inject_headers": basetypes.MapType{
 				ElemType: types.StringType,
@@ -2941,6 +3112,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 				ElemType: types.StringType,
 			},
 			"failover_origin_ttfb": basetypes.StringType{},
+			"failover_threshold":   basetypes.Int64Type{},
 			"host":                 basetypes.StringType{},
 			"inject_headers": basetypes.MapType{
 				ElemType: types.StringType,
@@ -3003,6 +3175,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 				ElemType: types.StringType,
 			},
 			"failover_origin_ttfb": basetypes.StringType{},
+			"failover_threshold":   basetypes.Int64Type{},
 			"host":                 basetypes.StringType{},
 			"inject_headers": basetypes.MapType{
 				ElemType: types.StringType,
@@ -3065,6 +3238,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 				ElemType: types.StringType,
 			},
 			"failover_origin_ttfb": basetypes.StringType{},
+			"failover_threshold":   basetypes.Int64Type{},
 			"host":                 basetypes.StringType{},
 			"inject_headers": basetypes.MapType{
 				ElemType: types.StringType,
@@ -3127,6 +3301,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 				ElemType: types.StringType,
 			},
 			"failover_origin_ttfb": basetypes.StringType{},
+			"failover_threshold":   basetypes.Int64Type{},
 			"host":                 basetypes.StringType{},
 			"inject_headers": basetypes.MapType{
 				ElemType: types.StringType,
@@ -3176,6 +3351,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 			ElemType: types.StringType,
 		},
 		"failover_origin_ttfb": basetypes.StringType{},
+		"failover_threshold":   basetypes.Int64Type{},
 		"host":                 basetypes.StringType{},
 		"inject_headers": basetypes.MapType{
 			ElemType: types.StringType,
@@ -3232,6 +3408,7 @@ func (v ActionConfigValue) ToObjectValue(ctx context.Context) (basetypes.ObjectV
 			"failover_mode":                  v.FailoverMode,
 			"failover_origin_status_codes":   failoverOriginStatusCodesVal,
 			"failover_origin_ttfb":           v.FailoverOriginTtfb,
+			"failover_threshold":             v.FailoverThreshold,
 			"host":                           v.Host,
 			"inject_headers":                 injectHeadersVal,
 			"notify":                         v.Notify,
@@ -3317,6 +3494,10 @@ func (v ActionConfigValue) Equal(o attr.Value) bool {
 	}
 
 	if !v.FailoverOriginTtfb.Equal(other.FailoverOriginTtfb) {
+		return false
+	}
+
+	if !v.FailoverThreshold.Equal(other.FailoverThreshold) {
 		return false
 	}
 
@@ -3412,6 +3593,7 @@ func (v ActionConfigValue) AttributeTypes(ctx context.Context) map[string]attr.T
 			ElemType: types.StringType,
 		},
 		"failover_origin_ttfb": basetypes.StringType{},
+		"failover_threshold":   basetypes.Int64Type{},
 		"host":                 basetypes.StringType{},
 		"inject_headers": basetypes.MapType{
 			ElemType: types.StringType,
@@ -7579,6 +7761,1406 @@ func (v ThresholdsValue) AttributeTypes(ctx context.Context) map[string]attr.Typ
 		"rps":          basetypes.Int64Type{},
 		"type":         basetypes.StringType{},
 		"value":        basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = ScheduleType{}
+
+type ScheduleType struct {
+	basetypes.ObjectType
+}
+
+func (t ScheduleType) Equal(o attr.Type) bool {
+	other, ok := o.(ScheduleType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t ScheduleType) String() string {
+	return "ScheduleType"
+}
+
+func (t ScheduleType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	modeAttribute, ok := attributes["mode"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mode is missing from object`)
+
+		return nil, diags
+	}
+
+	modeVal, ok := modeAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mode expected to be basetypes.StringValue, was: %T`, modeAttribute))
+	}
+
+	onceAttribute, ok := attributes["once"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`once is missing from object`)
+
+		return nil, diags
+	}
+
+	onceVal, ok := onceAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`once expected to be basetypes.ListValue, was: %T`, onceAttribute))
+	}
+
+	timezoneAttribute, ok := attributes["timezone"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`timezone is missing from object`)
+
+		return nil, diags
+	}
+
+	timezoneVal, ok := timezoneAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`timezone expected to be basetypes.StringValue, was: %T`, timezoneAttribute))
+	}
+
+	weeklyAttribute, ok := attributes["weekly"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`weekly is missing from object`)
+
+		return nil, diags
+	}
+
+	weeklyVal, ok := weeklyAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`weekly expected to be basetypes.ListValue, was: %T`, weeklyAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return ScheduleValue{
+		Mode:     modeVal,
+		Once:     onceVal,
+		Timezone: timezoneVal,
+		Weekly:   weeklyVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewScheduleValueNull() ScheduleValue {
+	return ScheduleValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewScheduleValueUnknown() ScheduleValue {
+	return ScheduleValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewScheduleValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (ScheduleValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing ScheduleValue Attribute Value",
+				"While creating a ScheduleValue value, a missing attribute value was detected. "+
+					"A ScheduleValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("ScheduleValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid ScheduleValue Attribute Type",
+				"While creating a ScheduleValue value, an invalid attribute value was detected. "+
+					"A ScheduleValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("ScheduleValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("ScheduleValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra ScheduleValue Attribute Value",
+				"While creating a ScheduleValue value, an extra attribute value was detected. "+
+					"A ScheduleValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra ScheduleValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewScheduleValueUnknown(), diags
+	}
+
+	modeAttribute, ok := attributes["mode"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mode is missing from object`)
+
+		return NewScheduleValueUnknown(), diags
+	}
+
+	modeVal, ok := modeAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mode expected to be basetypes.StringValue, was: %T`, modeAttribute))
+	}
+
+	onceAttribute, ok := attributes["once"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`once is missing from object`)
+
+		return NewScheduleValueUnknown(), diags
+	}
+
+	onceVal, ok := onceAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`once expected to be basetypes.ListValue, was: %T`, onceAttribute))
+	}
+
+	timezoneAttribute, ok := attributes["timezone"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`timezone is missing from object`)
+
+		return NewScheduleValueUnknown(), diags
+	}
+
+	timezoneVal, ok := timezoneAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`timezone expected to be basetypes.StringValue, was: %T`, timezoneAttribute))
+	}
+
+	weeklyAttribute, ok := attributes["weekly"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`weekly is missing from object`)
+
+		return NewScheduleValueUnknown(), diags
+	}
+
+	weeklyVal, ok := weeklyAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`weekly expected to be basetypes.ListValue, was: %T`, weeklyAttribute))
+	}
+
+	if diags.HasError() {
+		return NewScheduleValueUnknown(), diags
+	}
+
+	return ScheduleValue{
+		Mode:     modeVal,
+		Once:     onceVal,
+		Timezone: timezoneVal,
+		Weekly:   weeklyVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewScheduleValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) ScheduleValue {
+	object, diags := NewScheduleValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewScheduleValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t ScheduleType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewScheduleValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewScheduleValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewScheduleValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewScheduleValueMust(ScheduleValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t ScheduleType) ValueType(ctx context.Context) attr.Value {
+	return ScheduleValue{}
+}
+
+var _ basetypes.ObjectValuable = ScheduleValue{}
+
+type ScheduleValue struct {
+	Mode     basetypes.StringValue `tfsdk:"mode"`
+	Once     basetypes.ListValue   `tfsdk:"once"`
+	Timezone basetypes.StringValue `tfsdk:"timezone"`
+	Weekly   basetypes.ListValue   `tfsdk:"weekly"`
+	state    attr.ValueState
+}
+
+func (v ScheduleValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 4)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["mode"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["once"] = basetypes.ListType{
+		ElemType: OnceValue{}.Type(ctx),
+	}.TerraformType(ctx)
+	attrTypes["timezone"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["weekly"] = basetypes.ListType{
+		ElemType: WeeklyValue{}.Type(ctx),
+	}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 4)
+
+		val, err = v.Mode.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["mode"] = val
+
+		val, err = v.Once.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["once"] = val
+
+		val, err = v.Timezone.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["timezone"] = val
+
+		val, err = v.Weekly.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["weekly"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v ScheduleValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v ScheduleValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v ScheduleValue) String() string {
+	return "ScheduleValue"
+}
+
+func (v ScheduleValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	once := types.ListValueMust(
+		OnceType{
+			basetypes.ObjectType{
+				AttrTypes: OnceValue{}.AttributeTypes(ctx),
+			},
+		},
+		v.Once.Elements(),
+	)
+
+	if v.Once.IsNull() {
+		once = types.ListNull(
+			OnceType{
+				basetypes.ObjectType{
+					AttrTypes: OnceValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
+	if v.Once.IsUnknown() {
+		once = types.ListUnknown(
+			OnceType{
+				basetypes.ObjectType{
+					AttrTypes: OnceValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
+	weekly := types.ListValueMust(
+		WeeklyType{
+			basetypes.ObjectType{
+				AttrTypes: WeeklyValue{}.AttributeTypes(ctx),
+			},
+		},
+		v.Weekly.Elements(),
+	)
+
+	if v.Weekly.IsNull() {
+		weekly = types.ListNull(
+			WeeklyType{
+				basetypes.ObjectType{
+					AttrTypes: WeeklyValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
+	if v.Weekly.IsUnknown() {
+		weekly = types.ListUnknown(
+			WeeklyType{
+				basetypes.ObjectType{
+					AttrTypes: WeeklyValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"mode": basetypes.StringType{},
+		"once": basetypes.ListType{
+			ElemType: OnceValue{}.Type(ctx),
+		},
+		"timezone": basetypes.StringType{},
+		"weekly": basetypes.ListType{
+			ElemType: WeeklyValue{}.Type(ctx),
+		},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"mode":     v.Mode,
+			"once":     once,
+			"timezone": v.Timezone,
+			"weekly":   weekly,
+		})
+
+	return objVal, diags
+}
+
+func (v ScheduleValue) Equal(o attr.Value) bool {
+	other, ok := o.(ScheduleValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.Mode.Equal(other.Mode) {
+		return false
+	}
+
+	if !v.Once.Equal(other.Once) {
+		return false
+	}
+
+	if !v.Timezone.Equal(other.Timezone) {
+		return false
+	}
+
+	if !v.Weekly.Equal(other.Weekly) {
+		return false
+	}
+
+	return true
+}
+
+func (v ScheduleValue) Type(ctx context.Context) attr.Type {
+	return ScheduleType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v ScheduleValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"mode": basetypes.StringType{},
+		"once": basetypes.ListType{
+			ElemType: OnceValue{}.Type(ctx),
+		},
+		"timezone": basetypes.StringType{},
+		"weekly": basetypes.ListType{
+			ElemType: WeeklyValue{}.Type(ctx),
+		},
+	}
+}
+
+var _ basetypes.ObjectTypable = OnceType{}
+
+type OnceType struct {
+	basetypes.ObjectType
+}
+
+func (t OnceType) Equal(o attr.Type) bool {
+	other, ok := o.(OnceType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t OnceType) String() string {
+	return "OnceType"
+}
+
+func (t OnceType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	endAttribute, ok := attributes["end"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`end is missing from object`)
+
+		return nil, diags
+	}
+
+	endVal, ok := endAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`end expected to be basetypes.StringValue, was: %T`, endAttribute))
+	}
+
+	startAttribute, ok := attributes["start"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`start is missing from object`)
+
+		return nil, diags
+	}
+
+	startVal, ok := startAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`start expected to be basetypes.StringValue, was: %T`, startAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return OnceValue{
+		End:   endVal,
+		Start: startVal,
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewOnceValueNull() OnceValue {
+	return OnceValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewOnceValueUnknown() OnceValue {
+	return OnceValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewOnceValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (OnceValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing OnceValue Attribute Value",
+				"While creating a OnceValue value, a missing attribute value was detected. "+
+					"A OnceValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("OnceValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid OnceValue Attribute Type",
+				"While creating a OnceValue value, an invalid attribute value was detected. "+
+					"A OnceValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("OnceValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("OnceValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra OnceValue Attribute Value",
+				"While creating a OnceValue value, an extra attribute value was detected. "+
+					"A OnceValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra OnceValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewOnceValueUnknown(), diags
+	}
+
+	endAttribute, ok := attributes["end"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`end is missing from object`)
+
+		return NewOnceValueUnknown(), diags
+	}
+
+	endVal, ok := endAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`end expected to be basetypes.StringValue, was: %T`, endAttribute))
+	}
+
+	startAttribute, ok := attributes["start"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`start is missing from object`)
+
+		return NewOnceValueUnknown(), diags
+	}
+
+	startVal, ok := startAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`start expected to be basetypes.StringValue, was: %T`, startAttribute))
+	}
+
+	if diags.HasError() {
+		return NewOnceValueUnknown(), diags
+	}
+
+	return OnceValue{
+		End:   endVal,
+		Start: startVal,
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewOnceValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) OnceValue {
+	object, diags := NewOnceValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewOnceValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t OnceType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewOnceValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewOnceValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewOnceValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewOnceValueMust(OnceValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t OnceType) ValueType(ctx context.Context) attr.Value {
+	return OnceValue{}
+}
+
+var _ basetypes.ObjectValuable = OnceValue{}
+
+type OnceValue struct {
+	End   basetypes.StringValue `tfsdk:"end"`
+	Start basetypes.StringValue `tfsdk:"start"`
+	state attr.ValueState
+}
+
+func (v OnceValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["end"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["start"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.End.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["end"] = val
+
+		val, err = v.Start.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["start"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v OnceValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v OnceValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v OnceValue) String() string {
+	return "OnceValue"
+}
+
+func (v OnceValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"end":   basetypes.StringType{},
+		"start": basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"end":   v.End,
+			"start": v.Start,
+		})
+
+	return objVal, diags
+}
+
+func (v OnceValue) Equal(o attr.Value) bool {
+	other, ok := o.(OnceValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.End.Equal(other.End) {
+		return false
+	}
+
+	if !v.Start.Equal(other.Start) {
+		return false
+	}
+
+	return true
+}
+
+func (v OnceValue) Type(ctx context.Context) attr.Type {
+	return OnceType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v OnceValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"end":   basetypes.StringType{},
+		"start": basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = WeeklyType{}
+
+type WeeklyType struct {
+	basetypes.ObjectType
+}
+
+func (t WeeklyType) Equal(o attr.Type) bool {
+	other, ok := o.(WeeklyType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t WeeklyType) String() string {
+	return "WeeklyType"
+}
+
+func (t WeeklyType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	daysAttribute, ok := attributes["days"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`days is missing from object`)
+
+		return nil, diags
+	}
+
+	daysVal, ok := daysAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`days expected to be basetypes.ListValue, was: %T`, daysAttribute))
+	}
+
+	endAttribute, ok := attributes["end"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`end is missing from object`)
+
+		return nil, diags
+	}
+
+	endVal, ok := endAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`end expected to be basetypes.StringValue, was: %T`, endAttribute))
+	}
+
+	startAttribute, ok := attributes["start"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`start is missing from object`)
+
+		return nil, diags
+	}
+
+	startVal, ok := startAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`start expected to be basetypes.StringValue, was: %T`, startAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return WeeklyValue{
+		Days:  daysVal,
+		End:   endVal,
+		Start: startVal,
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewWeeklyValueNull() WeeklyValue {
+	return WeeklyValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewWeeklyValueUnknown() WeeklyValue {
+	return WeeklyValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewWeeklyValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (WeeklyValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing WeeklyValue Attribute Value",
+				"While creating a WeeklyValue value, a missing attribute value was detected. "+
+					"A WeeklyValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("WeeklyValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid WeeklyValue Attribute Type",
+				"While creating a WeeklyValue value, an invalid attribute value was detected. "+
+					"A WeeklyValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("WeeklyValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("WeeklyValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra WeeklyValue Attribute Value",
+				"While creating a WeeklyValue value, an extra attribute value was detected. "+
+					"A WeeklyValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra WeeklyValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewWeeklyValueUnknown(), diags
+	}
+
+	daysAttribute, ok := attributes["days"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`days is missing from object`)
+
+		return NewWeeklyValueUnknown(), diags
+	}
+
+	daysVal, ok := daysAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`days expected to be basetypes.ListValue, was: %T`, daysAttribute))
+	}
+
+	endAttribute, ok := attributes["end"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`end is missing from object`)
+
+		return NewWeeklyValueUnknown(), diags
+	}
+
+	endVal, ok := endAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`end expected to be basetypes.StringValue, was: %T`, endAttribute))
+	}
+
+	startAttribute, ok := attributes["start"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`start is missing from object`)
+
+		return NewWeeklyValueUnknown(), diags
+	}
+
+	startVal, ok := startAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`start expected to be basetypes.StringValue, was: %T`, startAttribute))
+	}
+
+	if diags.HasError() {
+		return NewWeeklyValueUnknown(), diags
+	}
+
+	return WeeklyValue{
+		Days:  daysVal,
+		End:   endVal,
+		Start: startVal,
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewWeeklyValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) WeeklyValue {
+	object, diags := NewWeeklyValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewWeeklyValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t WeeklyType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewWeeklyValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewWeeklyValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewWeeklyValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewWeeklyValueMust(WeeklyValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t WeeklyType) ValueType(ctx context.Context) attr.Value {
+	return WeeklyValue{}
+}
+
+var _ basetypes.ObjectValuable = WeeklyValue{}
+
+type WeeklyValue struct {
+	Days  basetypes.ListValue   `tfsdk:"days"`
+	End   basetypes.StringValue `tfsdk:"end"`
+	Start basetypes.StringValue `tfsdk:"start"`
+	state attr.ValueState
+}
+
+func (v WeeklyValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 3)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["days"] = basetypes.ListType{
+		ElemType: types.StringType,
+	}.TerraformType(ctx)
+	attrTypes["end"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["start"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 3)
+
+		val, err = v.Days.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["days"] = val
+
+		val, err = v.End.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["end"] = val
+
+		val, err = v.Start.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["start"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v WeeklyValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v WeeklyValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v WeeklyValue) String() string {
+	return "WeeklyValue"
+}
+
+func (v WeeklyValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var daysVal basetypes.ListValue
+	switch {
+	case v.Days.IsUnknown():
+		daysVal = types.ListUnknown(types.StringType)
+	case v.Days.IsNull():
+		daysVal = types.ListNull(types.StringType)
+	default:
+		var d diag.Diagnostics
+		daysVal, d = types.ListValue(types.StringType, v.Days.Elements())
+		diags.Append(d...)
+	}
+
+	if diags.HasError() {
+		return types.ObjectUnknown(map[string]attr.Type{
+			"days": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+			"end":   basetypes.StringType{},
+			"start": basetypes.StringType{},
+		}), diags
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"days": basetypes.ListType{
+			ElemType: types.StringType,
+		},
+		"end":   basetypes.StringType{},
+		"start": basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"days":  daysVal,
+			"end":   v.End,
+			"start": v.Start,
+		})
+
+	return objVal, diags
+}
+
+func (v WeeklyValue) Equal(o attr.Value) bool {
+	other, ok := o.(WeeklyValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.Days.Equal(other.Days) {
+		return false
+	}
+
+	if !v.End.Equal(other.End) {
+		return false
+	}
+
+	if !v.Start.Equal(other.Start) {
+		return false
+	}
+
+	return true
+}
+
+func (v WeeklyValue) Type(ctx context.Context) attr.Type {
+	return WeeklyType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v WeeklyValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"days": basetypes.ListType{
+			ElemType: types.StringType,
+		},
+		"end":   basetypes.StringType{},
+		"start": basetypes.StringType{},
 	}
 }
 

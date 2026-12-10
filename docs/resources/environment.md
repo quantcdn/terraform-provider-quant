@@ -50,6 +50,10 @@ resource "quant_environment" "staging" {
 
 * `application` (String) - (Optional) The application ID.
 * `clone_configuration_from` (String) - (Optional) Clone configuration from an existing environment.
+* `database` (Attributes) - (Optional) Database settings for the new environment. Used only when the environment is created: a later change is stored in the state and does nothing.
+  * `copy_from` (Attributes) - (Optional) Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists. It needs the `trigger_sync` permission (and `trigger_prod_sync` with a write token when the new environment is production).
+    * `source_environment` (String) - (Required) The environment to copy the database from. It must exist and must not be the new environment.
+    * `mtk_config` (String) - (Optional) Base64 MTK YAML, as the database sync endpoint takes.
 * `compose_definition` (Object) - (Optional) Container definition for the application: containers, capacity, and networking.
   * `architecture` (String) - (Optional) CPU architecture (X86_64 or ARM64).
   * `containers` (List of Object) - (Optional) Containers in the task.

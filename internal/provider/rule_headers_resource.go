@@ -36,6 +36,7 @@ func (r *ruleHeadersResource) Metadata(ctx context.Context, req resource.Metadat
 
 func (r *ruleHeadersResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	s := resource_rule_headers.RuleHeadersResourceSchema(ctx)
+	optionalRuleSchedule(s.Attributes)
 	addUseStateForUnknown(s.Attributes)
 	resp.Schema = s
 }
@@ -175,7 +176,7 @@ func headersMapToSDK(ctx context.Context, m types.Map) (map[string]string, diag.
 func callRuleHeadersCreateAPI(ctx context.Context, r *ruleHeadersResource, rule *resource_rule_headers.RuleHeadersModel) (diags diag.Diagnostics) {
 	req := quantadmingo.NewV2RuleHeaderRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}
@@ -280,7 +281,7 @@ func callRuleHeadersReadAPI(ctx context.Context, r *ruleHeadersResource, rule *r
 		return
 	}
 
-	diags.Append(mapper.FromSDK(ctx, api, rule)...)
+	diags.Append(mapper.FromSDK(ctx, api, rule, "schedule")...)
 
 	rule.Uuid = types.StringValue(api.Uuid)
 	rule.RuleId = types.StringValue(api.GetRuleId())
@@ -324,7 +325,7 @@ func callRuleHeadersUpdateAPI(ctx context.Context, r *ruleHeadersResource, rule 
 
 	req := quantadmingo.NewV2RuleHeaderRequestWithDefaults()
 
-	diags.Append(mapper.ToSDK(ctx, rule, req)...)
+	diags.Append(mapper.ToSDK(ctx, rule, req, "schedule")...)
 	if diags.HasError() {
 		return
 	}

@@ -231,6 +231,40 @@ func EnvironmentResourceSchema(ctx context.Context) schema.Schema {
 									},
 									Required: true,
 								},
+								"load_balancer_health_check": schema.SingleNestedAttribute{
+									Attributes: map[string]schema.Attribute{
+										"interval_seconds": schema.Int64Attribute{
+											Optional:            true,
+											Computed:            true,
+											Description:         "Seconds between checks.",
+											MarkdownDescription: "Seconds between checks.",
+											Validators: []validator.Int64{
+												int64validator.Between(15, 300),
+											},
+											Default: int64default.StaticInt64(45),
+										},
+										"path": schema.StringAttribute{
+											Optional:            true,
+											Computed:            true,
+											Description:         "Path the load balancer requests. Starts with /.",
+											MarkdownDescription: "Path the load balancer requests. Starts with /.",
+											Validators: []validator.String{
+												stringvalidator.LengthAtMost(1024),
+												stringvalidator.RegexMatches(regexp.MustCompile("^/[A-Za-z0-9._~\\-/]*(\\?[A-Za-z0-9._~\\-=&]*)?$"), ""),
+											},
+											Default: stringdefault.StaticString("/"),
+										},
+									},
+									CustomType: LoadBalancerHealthCheckType{
+										ObjectType: types.ObjectType{
+											AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+										},
+									},
+									Optional:            true,
+									Computed:            true,
+									Description:         "Load balancer health check for the ports this container exposes. Null or omitted uses the platform default (GET / every 45 seconds). Each property is optional; an omitted or null property takes its default. The check passes when the response status is 2xx or one of 300, 301, 302, 304, 308, 400, 401, 403 and 404, so it confirms the container answers, not that the application is correct. A change applies to the load balancer when it is saved. Distinct from healthCheck, which is the container-level command check. Quant base images (app-apache-php and images built on it) serve /_quant/health as a static response without running the application or reading shared volumes: use it when rendering the home page is expensive. On a container update, the object replaces the stored one; null resets it to the default. Compose import maps the service labels quant.healthcheck.path and quant.healthcheck.interval to it.",
+									MarkdownDescription: "Load balancer health check for the ports this container exposes. Null or omitted uses the platform default (GET / every 45 seconds). Each property is optional; an omitted or null property takes its default. The check passes when the response status is 2xx or one of 300, 301, 302, 304, 308, 400, 401, 403 and 404, so it confirms the container answers, not that the application is correct. A change applies to the load balancer when it is saved. Distinct from healthCheck, which is the container-level command check. Quant base images (app-apache-php and images built on it) serve /_quant/health as a static response without running the application or reading shared volumes: use it when rendering the home page is expensive. On a container update, the object replaces the stored one; null resets it to the default. Compose import maps the service labels quant.healthcheck.path and quant.healthcheck.interval to it.",
+								},
 								"memory": schema.Int64Attribute{
 									Optional:            true,
 									Computed:            true,
@@ -476,11 +510,47 @@ func EnvironmentResourceSchema(ctx context.Context) schema.Schema {
 							ElementType: types.StringType,
 							Computed:    true,
 						},
+						"consecutive_failures": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Failed runs (FAILED or FAILED_TO_START) from the newest run back to the first run that did not fail, counted over the latest 10 runs. 0 when the newest run did not fail. Sent by the cron list.",
+							MarkdownDescription: "Failed runs (FAILED or FAILED_TO_START) from the newest run back to the first run that did not fail, counted over the latest 10 runs. 0 when the newest run did not fail. Sent by the cron list.",
+						},
 						"description": schema.StringAttribute{
 							Computed: true,
 						},
 						"is_enabled": schema.BoolAttribute{
 							Computed: true,
+						},
+						"last_run": schema.SingleNestedAttribute{
+							Attributes: map[string]schema.Attribute{
+								"created_at": schema.StringAttribute{
+									Computed: true,
+								},
+								"error_message": schema.StringAttribute{
+									Computed:            true,
+									Description:         "Why the run failed, in plain text. Set when the status is FAILED_TO_START.",
+									MarkdownDescription: "Why the run failed, in plain text. Set when the status is FAILED_TO_START.",
+								},
+								"exit_code": schema.Int64Attribute{
+									Computed: true,
+								},
+								"run_id": schema.StringAttribute{
+									Computed: true,
+								},
+								"status": schema.StringAttribute{
+									Computed:            true,
+									Description:         "FAILED_TO_START: the task could not be launched, so the command never ran (for example, the job targets a container that no longer exists).",
+									MarkdownDescription: "FAILED_TO_START: the task could not be launched, so the command never ran (for example, the job targets a container that no longer exists).",
+								},
+							},
+							CustomType: LastRunType{
+								ObjectType: types.ObjectType{
+									AttrTypes: LastRunValue{}.AttributeTypes(ctx),
+								},
+							},
+							Computed:            true,
+							Description:         "Summary of the newest run of a cron job.",
+							MarkdownDescription: "Summary of the newest run of a cron job.",
 						},
 						"name": schema.StringAttribute{
 							Computed: true,
@@ -501,6 +571,46 @@ func EnvironmentResourceSchema(ctx context.Context) schema.Schema {
 				Computed:            true,
 				Description:         "Scheduled cron jobs",
 				MarkdownDescription: "Scheduled cron jobs",
+			},
+			"database": schema.SingleNestedAttribute{
+				Attributes: map[string]schema.Attribute{
+					"copy_from": schema.SingleNestedAttribute{
+						Attributes: map[string]schema.Attribute{
+							"mtk_config": schema.StringAttribute{
+								Optional:            true,
+								Computed:            true,
+								Description:         "Optional. Base64 MTK YAML, as the database sync endpoint takes.",
+								MarkdownDescription: "Optional. Base64 MTK YAML, as the database sync endpoint takes.",
+								Validators: []validator.String{
+									stringvalidator.LengthBetween(1, 6000),
+								},
+							},
+							"source_environment": schema.StringAttribute{
+								Required:            true,
+								Description:         "The environment to copy the database from. Must exist and must not be the new environment.",
+								MarkdownDescription: "The environment to copy the database from. Must exist and must not be the new environment.",
+							},
+						},
+						CustomType: CopyFromType{
+							ObjectType: types.ObjectType{
+								AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+							},
+						},
+						Optional:            true,
+						Computed:            true,
+						Description:         "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the trigger_sync permission (and trigger_prod_sync with a write token when the new environment is production), else 403.",
+						MarkdownDescription: "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the trigger_sync permission (and trigger_prod_sync with a write token when the new environment is production), else 403.",
+					},
+				},
+				CustomType: DatabaseType{
+					ObjectType: types.ObjectType{
+						AttrTypes: DatabaseValue{}.AttributeTypes(ctx),
+					},
+				},
+				Optional:            true,
+				Computed:            true,
+				Description:         "Optional database settings for the new environment",
+				MarkdownDescription: "Optional database settings for the new environment",
 			},
 			"deployment_failure_reason": schema.StringAttribute{
 				Computed:            true,
@@ -767,6 +877,7 @@ type EnvironmentModel struct {
 	ContainerNames            types.List             `tfsdk:"container_names"`
 	CreatedAt                 types.String           `tfsdk:"created_at"`
 	Cron                      types.List             `tfsdk:"cron"`
+	Database                  DatabaseValue          `tfsdk:"database"`
 	DeploymentFailureReason   types.String           `tfsdk:"deployment_failure_reason"`
 	DeploymentFailureType     types.String           `tfsdk:"deployment_failure_type"`
 	DeploymentStatus          types.String           `tfsdk:"deployment_status"`
@@ -2177,6 +2288,24 @@ func (t ContainersType) ValueFromObject(ctx context.Context, in basetypes.Object
 			fmt.Sprintf(`image_reference expected to be basetypes.ObjectValue, was: %T`, imageReferenceAttribute))
 	}
 
+	loadBalancerHealthCheckAttribute, ok := attributes["load_balancer_health_check"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`load_balancer_health_check is missing from object`)
+
+		return nil, diags
+	}
+
+	loadBalancerHealthCheckVal, ok := loadBalancerHealthCheckAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`load_balancer_health_check expected to be basetypes.ObjectValue, was: %T`, loadBalancerHealthCheckAttribute))
+	}
+
 	memoryAttribute, ok := attributes["memory"]
 
 	if !ok {
@@ -2362,26 +2491,27 @@ func (t ContainersType) ValueFromObject(ctx context.Context, in basetypes.Object
 	}
 
 	return ContainersValue{
-		Command:                commandVal,
-		Cpu:                    cpuVal,
-		DependsOn:              dependsOnVal,
-		EntryPoint:             entryPointVal,
-		Environment:            environmentVal,
-		Essential:              essentialVal,
-		ExposedPorts:           exposedPortsVal,
-		HealthCheck:            healthCheckVal,
-		ImageReference:         imageReferenceVal,
-		Memory:                 memoryVal,
-		MemoryReservation:      memoryReservationVal,
-		MountPoints:            mountPointsVal,
-		Name:                   nameVal,
-		OriginProtection:       originProtectionVal,
-		OriginProtectionConfig: originProtectionConfigVal,
-		ReadonlyRootFilesystem: readonlyRootFilesystemVal,
-		Secrets:                secretsVal,
-		User:                   userVal,
-		WorkingDirectory:       workingDirectoryVal,
-		state:                  attr.ValueStateKnown,
+		Command:                 commandVal,
+		Cpu:                     cpuVal,
+		DependsOn:               dependsOnVal,
+		EntryPoint:              entryPointVal,
+		Environment:             environmentVal,
+		Essential:               essentialVal,
+		ExposedPorts:            exposedPortsVal,
+		HealthCheck:             healthCheckVal,
+		ImageReference:          imageReferenceVal,
+		LoadBalancerHealthCheck: loadBalancerHealthCheckVal,
+		Memory:                  memoryVal,
+		MemoryReservation:       memoryReservationVal,
+		MountPoints:             mountPointsVal,
+		Name:                    nameVal,
+		OriginProtection:        originProtectionVal,
+		OriginProtectionConfig:  originProtectionConfigVal,
+		ReadonlyRootFilesystem:  readonlyRootFilesystemVal,
+		Secrets:                 secretsVal,
+		User:                    userVal,
+		WorkingDirectory:        workingDirectoryVal,
+		state:                   attr.ValueStateKnown,
 	}, diags
 }
 
@@ -2610,6 +2740,24 @@ func NewContainersValue(attributeTypes map[string]attr.Type, attributes map[stri
 			fmt.Sprintf(`image_reference expected to be basetypes.ObjectValue, was: %T`, imageReferenceAttribute))
 	}
 
+	loadBalancerHealthCheckAttribute, ok := attributes["load_balancer_health_check"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`load_balancer_health_check is missing from object`)
+
+		return NewContainersValueUnknown(), diags
+	}
+
+	loadBalancerHealthCheckVal, ok := loadBalancerHealthCheckAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`load_balancer_health_check expected to be basetypes.ObjectValue, was: %T`, loadBalancerHealthCheckAttribute))
+	}
+
 	memoryAttribute, ok := attributes["memory"]
 
 	if !ok {
@@ -2795,26 +2943,27 @@ func NewContainersValue(attributeTypes map[string]attr.Type, attributes map[stri
 	}
 
 	return ContainersValue{
-		Command:                commandVal,
-		Cpu:                    cpuVal,
-		DependsOn:              dependsOnVal,
-		EntryPoint:             entryPointVal,
-		Environment:            environmentVal,
-		Essential:              essentialVal,
-		ExposedPorts:           exposedPortsVal,
-		HealthCheck:            healthCheckVal,
-		ImageReference:         imageReferenceVal,
-		Memory:                 memoryVal,
-		MemoryReservation:      memoryReservationVal,
-		MountPoints:            mountPointsVal,
-		Name:                   nameVal,
-		OriginProtection:       originProtectionVal,
-		OriginProtectionConfig: originProtectionConfigVal,
-		ReadonlyRootFilesystem: readonlyRootFilesystemVal,
-		Secrets:                secretsVal,
-		User:                   userVal,
-		WorkingDirectory:       workingDirectoryVal,
-		state:                  attr.ValueStateKnown,
+		Command:                 commandVal,
+		Cpu:                     cpuVal,
+		DependsOn:               dependsOnVal,
+		EntryPoint:              entryPointVal,
+		Environment:             environmentVal,
+		Essential:               essentialVal,
+		ExposedPorts:            exposedPortsVal,
+		HealthCheck:             healthCheckVal,
+		ImageReference:          imageReferenceVal,
+		LoadBalancerHealthCheck: loadBalancerHealthCheckVal,
+		Memory:                  memoryVal,
+		MemoryReservation:       memoryReservationVal,
+		MountPoints:             mountPointsVal,
+		Name:                    nameVal,
+		OriginProtection:        originProtectionVal,
+		OriginProtectionConfig:  originProtectionConfigVal,
+		ReadonlyRootFilesystem:  readonlyRootFilesystemVal,
+		Secrets:                 secretsVal,
+		User:                    userVal,
+		WorkingDirectory:        workingDirectoryVal,
+		state:                   attr.ValueStateKnown,
 	}, diags
 }
 
@@ -2886,30 +3035,31 @@ func (t ContainersType) ValueType(ctx context.Context) attr.Value {
 var _ basetypes.ObjectValuable = ContainersValue{}
 
 type ContainersValue struct {
-	Command                basetypes.ListValue   `tfsdk:"command"`
-	Cpu                    basetypes.Int64Value  `tfsdk:"cpu"`
-	DependsOn              basetypes.ListValue   `tfsdk:"depends_on"`
-	EntryPoint             basetypes.ListValue   `tfsdk:"entry_point"`
-	Environment            basetypes.ListValue   `tfsdk:"environment"`
-	Essential              basetypes.BoolValue   `tfsdk:"essential"`
-	ExposedPorts           basetypes.ListValue   `tfsdk:"exposed_ports"`
-	HealthCheck            basetypes.ObjectValue `tfsdk:"health_check"`
-	ImageReference         basetypes.ObjectValue `tfsdk:"image_reference"`
-	Memory                 basetypes.Int64Value  `tfsdk:"memory"`
-	MemoryReservation      basetypes.Int64Value  `tfsdk:"memory_reservation"`
-	MountPoints            basetypes.ListValue   `tfsdk:"mount_points"`
-	Name                   basetypes.StringValue `tfsdk:"name"`
-	OriginProtection       basetypes.BoolValue   `tfsdk:"origin_protection"`
-	OriginProtectionConfig basetypes.ObjectValue `tfsdk:"origin_protection_config"`
-	ReadonlyRootFilesystem basetypes.BoolValue   `tfsdk:"readonly_root_filesystem"`
-	Secrets                basetypes.ListValue   `tfsdk:"secrets"`
-	User                   basetypes.StringValue `tfsdk:"user"`
-	WorkingDirectory       basetypes.StringValue `tfsdk:"working_directory"`
-	state                  attr.ValueState
+	Command                 basetypes.ListValue   `tfsdk:"command"`
+	Cpu                     basetypes.Int64Value  `tfsdk:"cpu"`
+	DependsOn               basetypes.ListValue   `tfsdk:"depends_on"`
+	EntryPoint              basetypes.ListValue   `tfsdk:"entry_point"`
+	Environment             basetypes.ListValue   `tfsdk:"environment"`
+	Essential               basetypes.BoolValue   `tfsdk:"essential"`
+	ExposedPorts            basetypes.ListValue   `tfsdk:"exposed_ports"`
+	HealthCheck             basetypes.ObjectValue `tfsdk:"health_check"`
+	ImageReference          basetypes.ObjectValue `tfsdk:"image_reference"`
+	LoadBalancerHealthCheck basetypes.ObjectValue `tfsdk:"load_balancer_health_check"`
+	Memory                  basetypes.Int64Value  `tfsdk:"memory"`
+	MemoryReservation       basetypes.Int64Value  `tfsdk:"memory_reservation"`
+	MountPoints             basetypes.ListValue   `tfsdk:"mount_points"`
+	Name                    basetypes.StringValue `tfsdk:"name"`
+	OriginProtection        basetypes.BoolValue   `tfsdk:"origin_protection"`
+	OriginProtectionConfig  basetypes.ObjectValue `tfsdk:"origin_protection_config"`
+	ReadonlyRootFilesystem  basetypes.BoolValue   `tfsdk:"readonly_root_filesystem"`
+	Secrets                 basetypes.ListValue   `tfsdk:"secrets"`
+	User                    basetypes.StringValue `tfsdk:"user"`
+	WorkingDirectory        basetypes.StringValue `tfsdk:"working_directory"`
+	state                   attr.ValueState
 }
 
 func (v ContainersValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 19)
+	attrTypes := make(map[string]tftypes.Type, 20)
 
 	var val tftypes.Value
 	var err error
@@ -2937,6 +3087,9 @@ func (v ContainersValue) ToTerraformValue(ctx context.Context) (tftypes.Value, e
 	attrTypes["image_reference"] = basetypes.ObjectType{
 		AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
 	}.TerraformType(ctx)
+	attrTypes["load_balancer_health_check"] = basetypes.ObjectType{
+		AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
 	attrTypes["memory"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["memory_reservation"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["mount_points"] = basetypes.ListType{
@@ -2958,7 +3111,7 @@ func (v ContainersValue) ToTerraformValue(ctx context.Context) (tftypes.Value, e
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 19)
+		vals := make(map[string]tftypes.Value, 20)
 
 		val, err = v.Command.ToTerraformValue(ctx)
 
@@ -3031,6 +3184,14 @@ func (v ContainersValue) ToTerraformValue(ctx context.Context) (tftypes.Value, e
 		}
 
 		vals["image_reference"] = val
+
+		val, err = v.LoadBalancerHealthCheck.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["load_balancer_health_check"] = val
 
 		val, err = v.Memory.ToTerraformValue(ctx)
 
@@ -3241,6 +3402,27 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 		)
 	}
 
+	var loadBalancerHealthCheck basetypes.ObjectValue
+
+	if v.LoadBalancerHealthCheck.IsNull() {
+		loadBalancerHealthCheck = types.ObjectNull(
+			LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.LoadBalancerHealthCheck.IsUnknown() {
+		loadBalancerHealthCheck = types.ObjectUnknown(
+			LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.LoadBalancerHealthCheck.IsNull() && !v.LoadBalancerHealthCheck.IsUnknown() {
+		loadBalancerHealthCheck = types.ObjectValueMust(
+			LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+			v.LoadBalancerHealthCheck.Attributes(),
+		)
+	}
+
 	mountPoints := types.ListValueMust(
 		MountPointsType{
 			basetypes.ObjectType{
@@ -3357,6 +3539,9 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 			"image_reference": basetypes.ObjectType{
 				AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
 			},
+			"load_balancer_health_check": basetypes.ObjectType{
+				AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+			},
 			"memory":             basetypes.Int64Type{},
 			"memory_reservation": basetypes.Int64Type{},
 			"mount_points": basetypes.ListType{
@@ -3412,6 +3597,9 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 			},
 			"image_reference": basetypes.ObjectType{
 				AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
+			},
+			"load_balancer_health_check": basetypes.ObjectType{
+				AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
 			},
 			"memory":             basetypes.Int64Type{},
 			"memory_reservation": basetypes.Int64Type{},
@@ -3469,6 +3657,9 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 			"image_reference": basetypes.ObjectType{
 				AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
 			},
+			"load_balancer_health_check": basetypes.ObjectType{
+				AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+			},
 			"memory":             basetypes.Int64Type{},
 			"memory_reservation": basetypes.Int64Type{},
 			"mount_points": basetypes.ListType{
@@ -3512,6 +3703,9 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 		"image_reference": basetypes.ObjectType{
 			AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
 		},
+		"load_balancer_health_check": basetypes.ObjectType{
+			AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
+		},
 		"memory":             basetypes.Int64Type{},
 		"memory_reservation": basetypes.Int64Type{},
 		"mount_points": basetypes.ListType{
@@ -3541,25 +3735,26 @@ func (v ContainersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectVal
 	objVal, diags := types.ObjectValue(
 		attributeTypes,
 		map[string]attr.Value{
-			"command":                  commandVal,
-			"cpu":                      v.Cpu,
-			"depends_on":               dependsOn,
-			"entry_point":              entryPointVal,
-			"environment":              environment,
-			"essential":                v.Essential,
-			"exposed_ports":            exposedPortsVal,
-			"health_check":             healthCheck,
-			"image_reference":          imageReference,
-			"memory":                   v.Memory,
-			"memory_reservation":       v.MemoryReservation,
-			"mount_points":             mountPoints,
-			"name":                     v.Name,
-			"origin_protection":        v.OriginProtection,
-			"origin_protection_config": originProtectionConfig,
-			"readonly_root_filesystem": v.ReadonlyRootFilesystem,
-			"secrets":                  secrets,
-			"user":                     v.User,
-			"working_directory":        v.WorkingDirectory,
+			"command":                    commandVal,
+			"cpu":                        v.Cpu,
+			"depends_on":                 dependsOn,
+			"entry_point":                entryPointVal,
+			"environment":                environment,
+			"essential":                  v.Essential,
+			"exposed_ports":              exposedPortsVal,
+			"health_check":               healthCheck,
+			"image_reference":            imageReference,
+			"load_balancer_health_check": loadBalancerHealthCheck,
+			"memory":                     v.Memory,
+			"memory_reservation":         v.MemoryReservation,
+			"mount_points":               mountPoints,
+			"name":                       v.Name,
+			"origin_protection":          v.OriginProtection,
+			"origin_protection_config":   originProtectionConfig,
+			"readonly_root_filesystem":   v.ReadonlyRootFilesystem,
+			"secrets":                    secrets,
+			"user":                       v.User,
+			"working_directory":          v.WorkingDirectory,
 		})
 
 	return objVal, diags
@@ -3613,6 +3808,10 @@ func (v ContainersValue) Equal(o attr.Value) bool {
 	}
 
 	if !v.ImageReference.Equal(other.ImageReference) {
+		return false
+	}
+
+	if !v.LoadBalancerHealthCheck.Equal(other.LoadBalancerHealthCheck) {
 		return false
 	}
 
@@ -3691,6 +3890,9 @@ func (v ContainersValue) AttributeTypes(ctx context.Context) map[string]attr.Typ
 		},
 		"image_reference": basetypes.ObjectType{
 			AttrTypes: ImageReferenceValue{}.AttributeTypes(ctx),
+		},
+		"load_balancer_health_check": basetypes.ObjectType{
+			AttrTypes: LoadBalancerHealthCheckValue{}.AttributeTypes(ctx),
 		},
 		"memory":             basetypes.Int64Type{},
 		"memory_reservation": basetypes.Int64Type{},
@@ -5422,6 +5624,385 @@ func (v ImageReferenceValue) AttributeTypes(ctx context.Context) map[string]attr
 	}
 }
 
+var _ basetypes.ObjectTypable = LoadBalancerHealthCheckType{}
+
+type LoadBalancerHealthCheckType struct {
+	basetypes.ObjectType
+}
+
+func (t LoadBalancerHealthCheckType) Equal(o attr.Type) bool {
+	other, ok := o.(LoadBalancerHealthCheckType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t LoadBalancerHealthCheckType) String() string {
+	return "LoadBalancerHealthCheckType"
+}
+
+func (t LoadBalancerHealthCheckType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	intervalSecondsAttribute, ok := attributes["interval_seconds"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`interval_seconds is missing from object`)
+
+		return nil, diags
+	}
+
+	intervalSecondsVal, ok := intervalSecondsAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`interval_seconds expected to be basetypes.Int64Value, was: %T`, intervalSecondsAttribute))
+	}
+
+	pathAttribute, ok := attributes["path"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`path is missing from object`)
+
+		return nil, diags
+	}
+
+	pathVal, ok := pathAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`path expected to be basetypes.StringValue, was: %T`, pathAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return LoadBalancerHealthCheckValue{
+		IntervalSeconds: intervalSecondsVal,
+		Path:            pathVal,
+		state:           attr.ValueStateKnown,
+	}, diags
+}
+
+func NewLoadBalancerHealthCheckValueNull() LoadBalancerHealthCheckValue {
+	return LoadBalancerHealthCheckValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewLoadBalancerHealthCheckValueUnknown() LoadBalancerHealthCheckValue {
+	return LoadBalancerHealthCheckValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewLoadBalancerHealthCheckValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (LoadBalancerHealthCheckValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing LoadBalancerHealthCheckValue Attribute Value",
+				"While creating a LoadBalancerHealthCheckValue value, a missing attribute value was detected. "+
+					"A LoadBalancerHealthCheckValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("LoadBalancerHealthCheckValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid LoadBalancerHealthCheckValue Attribute Type",
+				"While creating a LoadBalancerHealthCheckValue value, an invalid attribute value was detected. "+
+					"A LoadBalancerHealthCheckValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("LoadBalancerHealthCheckValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("LoadBalancerHealthCheckValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra LoadBalancerHealthCheckValue Attribute Value",
+				"While creating a LoadBalancerHealthCheckValue value, an extra attribute value was detected. "+
+					"A LoadBalancerHealthCheckValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra LoadBalancerHealthCheckValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewLoadBalancerHealthCheckValueUnknown(), diags
+	}
+
+	intervalSecondsAttribute, ok := attributes["interval_seconds"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`interval_seconds is missing from object`)
+
+		return NewLoadBalancerHealthCheckValueUnknown(), diags
+	}
+
+	intervalSecondsVal, ok := intervalSecondsAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`interval_seconds expected to be basetypes.Int64Value, was: %T`, intervalSecondsAttribute))
+	}
+
+	pathAttribute, ok := attributes["path"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`path is missing from object`)
+
+		return NewLoadBalancerHealthCheckValueUnknown(), diags
+	}
+
+	pathVal, ok := pathAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`path expected to be basetypes.StringValue, was: %T`, pathAttribute))
+	}
+
+	if diags.HasError() {
+		return NewLoadBalancerHealthCheckValueUnknown(), diags
+	}
+
+	return LoadBalancerHealthCheckValue{
+		IntervalSeconds: intervalSecondsVal,
+		Path:            pathVal,
+		state:           attr.ValueStateKnown,
+	}, diags
+}
+
+func NewLoadBalancerHealthCheckValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) LoadBalancerHealthCheckValue {
+	object, diags := NewLoadBalancerHealthCheckValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewLoadBalancerHealthCheckValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t LoadBalancerHealthCheckType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewLoadBalancerHealthCheckValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewLoadBalancerHealthCheckValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewLoadBalancerHealthCheckValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewLoadBalancerHealthCheckValueMust(LoadBalancerHealthCheckValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t LoadBalancerHealthCheckType) ValueType(ctx context.Context) attr.Value {
+	return LoadBalancerHealthCheckValue{}
+}
+
+var _ basetypes.ObjectValuable = LoadBalancerHealthCheckValue{}
+
+type LoadBalancerHealthCheckValue struct {
+	IntervalSeconds basetypes.Int64Value  `tfsdk:"interval_seconds"`
+	Path            basetypes.StringValue `tfsdk:"path"`
+	state           attr.ValueState
+}
+
+func (v LoadBalancerHealthCheckValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["interval_seconds"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["path"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.IntervalSeconds.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["interval_seconds"] = val
+
+		val, err = v.Path.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["path"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v LoadBalancerHealthCheckValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v LoadBalancerHealthCheckValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v LoadBalancerHealthCheckValue) String() string {
+	return "LoadBalancerHealthCheckValue"
+}
+
+func (v LoadBalancerHealthCheckValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"interval_seconds": basetypes.Int64Type{},
+		"path":             basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"interval_seconds": v.IntervalSeconds,
+			"path":             v.Path,
+		})
+
+	return objVal, diags
+}
+
+func (v LoadBalancerHealthCheckValue) Equal(o attr.Value) bool {
+	other, ok := o.(LoadBalancerHealthCheckValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.IntervalSeconds.Equal(other.IntervalSeconds) {
+		return false
+	}
+
+	if !v.Path.Equal(other.Path) {
+		return false
+	}
+
+	return true
+}
+
+func (v LoadBalancerHealthCheckValue) Type(ctx context.Context) attr.Type {
+	return LoadBalancerHealthCheckType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v LoadBalancerHealthCheckValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"interval_seconds": basetypes.Int64Type{},
+		"path":             basetypes.StringType{},
+	}
+}
+
 var _ basetypes.ObjectTypable = MountPointsType{}
 
 type MountPointsType struct {
@@ -7064,6 +7645,24 @@ func (t CronType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue)
 			fmt.Sprintf(`command expected to be basetypes.ListValue, was: %T`, commandAttribute))
 	}
 
+	consecutiveFailuresAttribute, ok := attributes["consecutive_failures"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`consecutive_failures is missing from object`)
+
+		return nil, diags
+	}
+
+	consecutiveFailuresVal, ok := consecutiveFailuresAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`consecutive_failures expected to be basetypes.Int64Value, was: %T`, consecutiveFailuresAttribute))
+	}
+
 	descriptionAttribute, ok := attributes["description"]
 
 	if !ok {
@@ -7098,6 +7697,24 @@ func (t CronType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue)
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`is_enabled expected to be basetypes.BoolValue, was: %T`, isEnabledAttribute))
+	}
+
+	lastRunAttribute, ok := attributes["last_run"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`last_run is missing from object`)
+
+		return nil, diags
+	}
+
+	lastRunVal, ok := lastRunAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`last_run expected to be basetypes.ObjectValue, was: %T`, lastRunAttribute))
 	}
 
 	nameAttribute, ok := attributes["name"]
@@ -7160,8 +7777,10 @@ func (t CronType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue)
 
 	return CronValue{
 		Command:             commandVal,
+		ConsecutiveFailures: consecutiveFailuresVal,
 		Description:         descriptionVal,
 		IsEnabled:           isEnabledVal,
+		LastRun:             lastRunVal,
 		Name:                nameVal,
 		ScheduleExpression:  scheduleExpressionVal,
 		TargetContainerName: targetContainerNameVal,
@@ -7250,6 +7869,24 @@ func NewCronValue(attributeTypes map[string]attr.Type, attributes map[string]att
 			fmt.Sprintf(`command expected to be basetypes.ListValue, was: %T`, commandAttribute))
 	}
 
+	consecutiveFailuresAttribute, ok := attributes["consecutive_failures"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`consecutive_failures is missing from object`)
+
+		return NewCronValueUnknown(), diags
+	}
+
+	consecutiveFailuresVal, ok := consecutiveFailuresAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`consecutive_failures expected to be basetypes.Int64Value, was: %T`, consecutiveFailuresAttribute))
+	}
+
 	descriptionAttribute, ok := attributes["description"]
 
 	if !ok {
@@ -7284,6 +7921,24 @@ func NewCronValue(attributeTypes map[string]attr.Type, attributes map[string]att
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`is_enabled expected to be basetypes.BoolValue, was: %T`, isEnabledAttribute))
+	}
+
+	lastRunAttribute, ok := attributes["last_run"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`last_run is missing from object`)
+
+		return NewCronValueUnknown(), diags
+	}
+
+	lastRunVal, ok := lastRunAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`last_run expected to be basetypes.ObjectValue, was: %T`, lastRunAttribute))
 	}
 
 	nameAttribute, ok := attributes["name"]
@@ -7346,8 +8001,10 @@ func NewCronValue(attributeTypes map[string]attr.Type, attributes map[string]att
 
 	return CronValue{
 		Command:             commandVal,
+		ConsecutiveFailures: consecutiveFailuresVal,
 		Description:         descriptionVal,
 		IsEnabled:           isEnabledVal,
+		LastRun:             lastRunVal,
 		Name:                nameVal,
 		ScheduleExpression:  scheduleExpressionVal,
 		TargetContainerName: targetContainerNameVal,
@@ -7424,8 +8081,10 @@ var _ basetypes.ObjectValuable = CronValue{}
 
 type CronValue struct {
 	Command             basetypes.ListValue   `tfsdk:"command"`
+	ConsecutiveFailures basetypes.Int64Value  `tfsdk:"consecutive_failures"`
 	Description         basetypes.StringValue `tfsdk:"description"`
 	IsEnabled           basetypes.BoolValue   `tfsdk:"is_enabled"`
+	LastRun             basetypes.ObjectValue `tfsdk:"last_run"`
 	Name                basetypes.StringValue `tfsdk:"name"`
 	ScheduleExpression  basetypes.StringValue `tfsdk:"schedule_expression"`
 	TargetContainerName basetypes.StringValue `tfsdk:"target_container_name"`
@@ -7433,7 +8092,7 @@ type CronValue struct {
 }
 
 func (v CronValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 6)
+	attrTypes := make(map[string]tftypes.Type, 8)
 
 	var val tftypes.Value
 	var err error
@@ -7441,8 +8100,12 @@ func (v CronValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) 
 	attrTypes["command"] = basetypes.ListType{
 		ElemType: types.StringType,
 	}.TerraformType(ctx)
+	attrTypes["consecutive_failures"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["description"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["is_enabled"] = basetypes.BoolType{}.TerraformType(ctx)
+	attrTypes["last_run"] = basetypes.ObjectType{
+		AttrTypes: LastRunValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
 	attrTypes["name"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["schedule_expression"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["target_container_name"] = basetypes.StringType{}.TerraformType(ctx)
@@ -7451,7 +8114,7 @@ func (v CronValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) 
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 6)
+		vals := make(map[string]tftypes.Value, 8)
 
 		val, err = v.Command.ToTerraformValue(ctx)
 
@@ -7460,6 +8123,14 @@ func (v CronValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) 
 		}
 
 		vals["command"] = val
+
+		val, err = v.ConsecutiveFailures.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["consecutive_failures"] = val
 
 		val, err = v.Description.ToTerraformValue(ctx)
 
@@ -7476,6 +8147,14 @@ func (v CronValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) 
 		}
 
 		vals["is_enabled"] = val
+
+		val, err = v.LastRun.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["last_run"] = val
 
 		val, err = v.Name.ToTerraformValue(ctx)
 
@@ -7530,6 +8209,27 @@ func (v CronValue) String() string {
 func (v CronValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
+	var lastRun basetypes.ObjectValue
+
+	if v.LastRun.IsNull() {
+		lastRun = types.ObjectNull(
+			LastRunValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.LastRun.IsUnknown() {
+		lastRun = types.ObjectUnknown(
+			LastRunValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.LastRun.IsNull() && !v.LastRun.IsUnknown() {
+		lastRun = types.ObjectValueMust(
+			LastRunValue{}.AttributeTypes(ctx),
+			v.LastRun.Attributes(),
+		)
+	}
+
 	var commandVal basetypes.ListValue
 	switch {
 	case v.Command.IsUnknown():
@@ -7547,8 +8247,12 @@ func (v CronValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, di
 			"command": basetypes.ListType{
 				ElemType: types.StringType,
 			},
-			"description":           basetypes.StringType{},
-			"is_enabled":            basetypes.BoolType{},
+			"consecutive_failures": basetypes.Int64Type{},
+			"description":          basetypes.StringType{},
+			"is_enabled":           basetypes.BoolType{},
+			"last_run": basetypes.ObjectType{
+				AttrTypes: LastRunValue{}.AttributeTypes(ctx),
+			},
 			"name":                  basetypes.StringType{},
 			"schedule_expression":   basetypes.StringType{},
 			"target_container_name": basetypes.StringType{},
@@ -7559,8 +8263,12 @@ func (v CronValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, di
 		"command": basetypes.ListType{
 			ElemType: types.StringType,
 		},
-		"description":           basetypes.StringType{},
-		"is_enabled":            basetypes.BoolType{},
+		"consecutive_failures": basetypes.Int64Type{},
+		"description":          basetypes.StringType{},
+		"is_enabled":           basetypes.BoolType{},
+		"last_run": basetypes.ObjectType{
+			AttrTypes: LastRunValue{}.AttributeTypes(ctx),
+		},
 		"name":                  basetypes.StringType{},
 		"schedule_expression":   basetypes.StringType{},
 		"target_container_name": basetypes.StringType{},
@@ -7578,8 +8286,10 @@ func (v CronValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, di
 		attributeTypes,
 		map[string]attr.Value{
 			"command":               commandVal,
+			"consecutive_failures":  v.ConsecutiveFailures,
 			"description":           v.Description,
 			"is_enabled":            v.IsEnabled,
+			"last_run":              lastRun,
 			"name":                  v.Name,
 			"schedule_expression":   v.ScheduleExpression,
 			"target_container_name": v.TargetContainerName,
@@ -7607,11 +8317,19 @@ func (v CronValue) Equal(o attr.Value) bool {
 		return false
 	}
 
+	if !v.ConsecutiveFailures.Equal(other.ConsecutiveFailures) {
+		return false
+	}
+
 	if !v.Description.Equal(other.Description) {
 		return false
 	}
 
 	if !v.IsEnabled.Equal(other.IsEnabled) {
+		return false
+	}
+
+	if !v.LastRun.Equal(other.LastRun) {
 		return false
 	}
 
@@ -7643,11 +8361,1289 @@ func (v CronValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 		"command": basetypes.ListType{
 			ElemType: types.StringType,
 		},
-		"description":           basetypes.StringType{},
-		"is_enabled":            basetypes.BoolType{},
+		"consecutive_failures": basetypes.Int64Type{},
+		"description":          basetypes.StringType{},
+		"is_enabled":           basetypes.BoolType{},
+		"last_run": basetypes.ObjectType{
+			AttrTypes: LastRunValue{}.AttributeTypes(ctx),
+		},
 		"name":                  basetypes.StringType{},
 		"schedule_expression":   basetypes.StringType{},
 		"target_container_name": basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = LastRunType{}
+
+type LastRunType struct {
+	basetypes.ObjectType
+}
+
+func (t LastRunType) Equal(o attr.Type) bool {
+	other, ok := o.(LastRunType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t LastRunType) String() string {
+	return "LastRunType"
+}
+
+func (t LastRunType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	createdAtAttribute, ok := attributes["created_at"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`created_at is missing from object`)
+
+		return nil, diags
+	}
+
+	createdAtVal, ok := createdAtAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`created_at expected to be basetypes.StringValue, was: %T`, createdAtAttribute))
+	}
+
+	errorMessageAttribute, ok := attributes["error_message"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`error_message is missing from object`)
+
+		return nil, diags
+	}
+
+	errorMessageVal, ok := errorMessageAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`error_message expected to be basetypes.StringValue, was: %T`, errorMessageAttribute))
+	}
+
+	exitCodeAttribute, ok := attributes["exit_code"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`exit_code is missing from object`)
+
+		return nil, diags
+	}
+
+	exitCodeVal, ok := exitCodeAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`exit_code expected to be basetypes.Int64Value, was: %T`, exitCodeAttribute))
+	}
+
+	runIdAttribute, ok := attributes["run_id"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`run_id is missing from object`)
+
+		return nil, diags
+	}
+
+	runIdVal, ok := runIdAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`run_id expected to be basetypes.StringValue, was: %T`, runIdAttribute))
+	}
+
+	statusAttribute, ok := attributes["status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`status is missing from object`)
+
+		return nil, diags
+	}
+
+	statusVal, ok := statusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`status expected to be basetypes.StringValue, was: %T`, statusAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return LastRunValue{
+		CreatedAt:    createdAtVal,
+		ErrorMessage: errorMessageVal,
+		ExitCode:     exitCodeVal,
+		RunId:        runIdVal,
+		Status:       statusVal,
+		state:        attr.ValueStateKnown,
+	}, diags
+}
+
+func NewLastRunValueNull() LastRunValue {
+	return LastRunValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewLastRunValueUnknown() LastRunValue {
+	return LastRunValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewLastRunValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (LastRunValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing LastRunValue Attribute Value",
+				"While creating a LastRunValue value, a missing attribute value was detected. "+
+					"A LastRunValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("LastRunValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid LastRunValue Attribute Type",
+				"While creating a LastRunValue value, an invalid attribute value was detected. "+
+					"A LastRunValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("LastRunValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("LastRunValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra LastRunValue Attribute Value",
+				"While creating a LastRunValue value, an extra attribute value was detected. "+
+					"A LastRunValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra LastRunValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewLastRunValueUnknown(), diags
+	}
+
+	createdAtAttribute, ok := attributes["created_at"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`created_at is missing from object`)
+
+		return NewLastRunValueUnknown(), diags
+	}
+
+	createdAtVal, ok := createdAtAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`created_at expected to be basetypes.StringValue, was: %T`, createdAtAttribute))
+	}
+
+	errorMessageAttribute, ok := attributes["error_message"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`error_message is missing from object`)
+
+		return NewLastRunValueUnknown(), diags
+	}
+
+	errorMessageVal, ok := errorMessageAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`error_message expected to be basetypes.StringValue, was: %T`, errorMessageAttribute))
+	}
+
+	exitCodeAttribute, ok := attributes["exit_code"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`exit_code is missing from object`)
+
+		return NewLastRunValueUnknown(), diags
+	}
+
+	exitCodeVal, ok := exitCodeAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`exit_code expected to be basetypes.Int64Value, was: %T`, exitCodeAttribute))
+	}
+
+	runIdAttribute, ok := attributes["run_id"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`run_id is missing from object`)
+
+		return NewLastRunValueUnknown(), diags
+	}
+
+	runIdVal, ok := runIdAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`run_id expected to be basetypes.StringValue, was: %T`, runIdAttribute))
+	}
+
+	statusAttribute, ok := attributes["status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`status is missing from object`)
+
+		return NewLastRunValueUnknown(), diags
+	}
+
+	statusVal, ok := statusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`status expected to be basetypes.StringValue, was: %T`, statusAttribute))
+	}
+
+	if diags.HasError() {
+		return NewLastRunValueUnknown(), diags
+	}
+
+	return LastRunValue{
+		CreatedAt:    createdAtVal,
+		ErrorMessage: errorMessageVal,
+		ExitCode:     exitCodeVal,
+		RunId:        runIdVal,
+		Status:       statusVal,
+		state:        attr.ValueStateKnown,
+	}, diags
+}
+
+func NewLastRunValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) LastRunValue {
+	object, diags := NewLastRunValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewLastRunValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t LastRunType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewLastRunValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewLastRunValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewLastRunValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewLastRunValueMust(LastRunValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t LastRunType) ValueType(ctx context.Context) attr.Value {
+	return LastRunValue{}
+}
+
+var _ basetypes.ObjectValuable = LastRunValue{}
+
+type LastRunValue struct {
+	CreatedAt    basetypes.StringValue `tfsdk:"created_at"`
+	ErrorMessage basetypes.StringValue `tfsdk:"error_message"`
+	ExitCode     basetypes.Int64Value  `tfsdk:"exit_code"`
+	RunId        basetypes.StringValue `tfsdk:"run_id"`
+	Status       basetypes.StringValue `tfsdk:"status"`
+	state        attr.ValueState
+}
+
+func (v LastRunValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 5)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["created_at"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["error_message"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["exit_code"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["run_id"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["status"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 5)
+
+		val, err = v.CreatedAt.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["created_at"] = val
+
+		val, err = v.ErrorMessage.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["error_message"] = val
+
+		val, err = v.ExitCode.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["exit_code"] = val
+
+		val, err = v.RunId.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["run_id"] = val
+
+		val, err = v.Status.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["status"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v LastRunValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v LastRunValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v LastRunValue) String() string {
+	return "LastRunValue"
+}
+
+func (v LastRunValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"created_at":    basetypes.StringType{},
+		"error_message": basetypes.StringType{},
+		"exit_code":     basetypes.Int64Type{},
+		"run_id":        basetypes.StringType{},
+		"status":        basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"created_at":    v.CreatedAt,
+			"error_message": v.ErrorMessage,
+			"exit_code":     v.ExitCode,
+			"run_id":        v.RunId,
+			"status":        v.Status,
+		})
+
+	return objVal, diags
+}
+
+func (v LastRunValue) Equal(o attr.Value) bool {
+	other, ok := o.(LastRunValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.CreatedAt.Equal(other.CreatedAt) {
+		return false
+	}
+
+	if !v.ErrorMessage.Equal(other.ErrorMessage) {
+		return false
+	}
+
+	if !v.ExitCode.Equal(other.ExitCode) {
+		return false
+	}
+
+	if !v.RunId.Equal(other.RunId) {
+		return false
+	}
+
+	if !v.Status.Equal(other.Status) {
+		return false
+	}
+
+	return true
+}
+
+func (v LastRunValue) Type(ctx context.Context) attr.Type {
+	return LastRunType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v LastRunValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"created_at":    basetypes.StringType{},
+		"error_message": basetypes.StringType{},
+		"exit_code":     basetypes.Int64Type{},
+		"run_id":        basetypes.StringType{},
+		"status":        basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = DatabaseType{}
+
+type DatabaseType struct {
+	basetypes.ObjectType
+}
+
+func (t DatabaseType) Equal(o attr.Type) bool {
+	other, ok := o.(DatabaseType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t DatabaseType) String() string {
+	return "DatabaseType"
+}
+
+func (t DatabaseType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	copyFromAttribute, ok := attributes["copy_from"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`copy_from is missing from object`)
+
+		return nil, diags
+	}
+
+	copyFromVal, ok := copyFromAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`copy_from expected to be basetypes.ObjectValue, was: %T`, copyFromAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return DatabaseValue{
+		CopyFrom: copyFromVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewDatabaseValueNull() DatabaseValue {
+	return DatabaseValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewDatabaseValueUnknown() DatabaseValue {
+	return DatabaseValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewDatabaseValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (DatabaseValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing DatabaseValue Attribute Value",
+				"While creating a DatabaseValue value, a missing attribute value was detected. "+
+					"A DatabaseValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid DatabaseValue Attribute Type",
+				"While creating a DatabaseValue value, an invalid attribute value was detected. "+
+					"A DatabaseValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("DatabaseValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra DatabaseValue Attribute Value",
+				"While creating a DatabaseValue value, an extra attribute value was detected. "+
+					"A DatabaseValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra DatabaseValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	copyFromAttribute, ok := attributes["copy_from"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`copy_from is missing from object`)
+
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	copyFromVal, ok := copyFromAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`copy_from expected to be basetypes.ObjectValue, was: %T`, copyFromAttribute))
+	}
+
+	if diags.HasError() {
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	return DatabaseValue{
+		CopyFrom: copyFromVal,
+		state:    attr.ValueStateKnown,
+	}, diags
+}
+
+func NewDatabaseValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) DatabaseValue {
+	object, diags := NewDatabaseValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewDatabaseValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t DatabaseType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewDatabaseValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewDatabaseValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewDatabaseValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewDatabaseValueMust(DatabaseValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t DatabaseType) ValueType(ctx context.Context) attr.Value {
+	return DatabaseValue{}
+}
+
+var _ basetypes.ObjectValuable = DatabaseValue{}
+
+type DatabaseValue struct {
+	CopyFrom basetypes.ObjectValue `tfsdk:"copy_from"`
+	state    attr.ValueState
+}
+
+func (v DatabaseValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 1)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["copy_from"] = basetypes.ObjectType{
+		AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 1)
+
+		val, err = v.CopyFrom.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["copy_from"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v DatabaseValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v DatabaseValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v DatabaseValue) String() string {
+	return "DatabaseValue"
+}
+
+func (v DatabaseValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var copyFrom basetypes.ObjectValue
+
+	if v.CopyFrom.IsNull() {
+		copyFrom = types.ObjectNull(
+			CopyFromValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.CopyFrom.IsUnknown() {
+		copyFrom = types.ObjectUnknown(
+			CopyFromValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.CopyFrom.IsNull() && !v.CopyFrom.IsUnknown() {
+		copyFrom = types.ObjectValueMust(
+			CopyFromValue{}.AttributeTypes(ctx),
+			v.CopyFrom.Attributes(),
+		)
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"copy_from": basetypes.ObjectType{
+			AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+		},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"copy_from": copyFrom,
+		})
+
+	return objVal, diags
+}
+
+func (v DatabaseValue) Equal(o attr.Value) bool {
+	other, ok := o.(DatabaseValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.CopyFrom.Equal(other.CopyFrom) {
+		return false
+	}
+
+	return true
+}
+
+func (v DatabaseValue) Type(ctx context.Context) attr.Type {
+	return DatabaseType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v DatabaseValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"copy_from": basetypes.ObjectType{
+			AttrTypes: CopyFromValue{}.AttributeTypes(ctx),
+		},
+	}
+}
+
+var _ basetypes.ObjectTypable = CopyFromType{}
+
+type CopyFromType struct {
+	basetypes.ObjectType
+}
+
+func (t CopyFromType) Equal(o attr.Type) bool {
+	other, ok := o.(CopyFromType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t CopyFromType) String() string {
+	return "CopyFromType"
+}
+
+func (t CopyFromType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	mtkConfigAttribute, ok := attributes["mtk_config"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mtk_config is missing from object`)
+
+		return nil, diags
+	}
+
+	mtkConfigVal, ok := mtkConfigAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mtk_config expected to be basetypes.StringValue, was: %T`, mtkConfigAttribute))
+	}
+
+	sourceEnvironmentAttribute, ok := attributes["source_environment"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`source_environment is missing from object`)
+
+		return nil, diags
+	}
+
+	sourceEnvironmentVal, ok := sourceEnvironmentAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`source_environment expected to be basetypes.StringValue, was: %T`, sourceEnvironmentAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return CopyFromValue{
+		MtkConfig:         mtkConfigVal,
+		SourceEnvironment: sourceEnvironmentVal,
+		state:             attr.ValueStateKnown,
+	}, diags
+}
+
+func NewCopyFromValueNull() CopyFromValue {
+	return CopyFromValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewCopyFromValueUnknown() CopyFromValue {
+	return CopyFromValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewCopyFromValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (CopyFromValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing CopyFromValue Attribute Value",
+				"While creating a CopyFromValue value, a missing attribute value was detected. "+
+					"A CopyFromValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid CopyFromValue Attribute Type",
+				"While creating a CopyFromValue value, an invalid attribute value was detected. "+
+					"A CopyFromValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("CopyFromValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra CopyFromValue Attribute Value",
+				"While creating a CopyFromValue value, an extra attribute value was detected. "+
+					"A CopyFromValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra CopyFromValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	mtkConfigAttribute, ok := attributes["mtk_config"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mtk_config is missing from object`)
+
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	mtkConfigVal, ok := mtkConfigAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mtk_config expected to be basetypes.StringValue, was: %T`, mtkConfigAttribute))
+	}
+
+	sourceEnvironmentAttribute, ok := attributes["source_environment"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`source_environment is missing from object`)
+
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	sourceEnvironmentVal, ok := sourceEnvironmentAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`source_environment expected to be basetypes.StringValue, was: %T`, sourceEnvironmentAttribute))
+	}
+
+	if diags.HasError() {
+		return NewCopyFromValueUnknown(), diags
+	}
+
+	return CopyFromValue{
+		MtkConfig:         mtkConfigVal,
+		SourceEnvironment: sourceEnvironmentVal,
+		state:             attr.ValueStateKnown,
+	}, diags
+}
+
+func NewCopyFromValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) CopyFromValue {
+	object, diags := NewCopyFromValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewCopyFromValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t CopyFromType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewCopyFromValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewCopyFromValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewCopyFromValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewCopyFromValueMust(CopyFromValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t CopyFromType) ValueType(ctx context.Context) attr.Value {
+	return CopyFromValue{}
+}
+
+var _ basetypes.ObjectValuable = CopyFromValue{}
+
+type CopyFromValue struct {
+	MtkConfig         basetypes.StringValue `tfsdk:"mtk_config"`
+	SourceEnvironment basetypes.StringValue `tfsdk:"source_environment"`
+	state             attr.ValueState
+}
+
+func (v CopyFromValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["mtk_config"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["source_environment"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.MtkConfig.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["mtk_config"] = val
+
+		val, err = v.SourceEnvironment.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["source_environment"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v CopyFromValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v CopyFromValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v CopyFromValue) String() string {
+	return "CopyFromValue"
+}
+
+func (v CopyFromValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"mtk_config":         basetypes.StringType{},
+		"source_environment": basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"mtk_config":         v.MtkConfig,
+			"source_environment": v.SourceEnvironment,
+		})
+
+	return objVal, diags
+}
+
+func (v CopyFromValue) Equal(o attr.Value) bool {
+	other, ok := o.(CopyFromValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.MtkConfig.Equal(other.MtkConfig) {
+		return false
+	}
+
+	if !v.SourceEnvironment.Equal(other.SourceEnvironment) {
+		return false
+	}
+
+	return true
+}
+
+func (v CopyFromValue) Type(ctx context.Context) attr.Type {
+	return CopyFromType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v CopyFromValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"mtk_config":         basetypes.StringType{},
+		"source_environment": basetypes.StringType{},
 	}
 }
 

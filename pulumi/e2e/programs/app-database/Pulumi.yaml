@@ -1,0 +1,45 @@
+name: e2e-app-database
+runtime: yaml
+description: E2E test for ApplicationDatabase. Opt-in (E2E_APP_DATABASE=1), because it creates and deletes an RDS instance.
+config:
+  appName:
+    type: string
+    default: pulumi-e2e-db-test
+  storageGb:
+    type: integer
+    default: 20
+  applyImmediately:
+    type: boolean
+    default: true
+resources:
+  testApp:
+    type: quant:index:Application
+    properties:
+      appName: ${appName}
+      composeDefinition:
+        containers:
+          - name: web
+            imageReference:
+              type: external
+              identifier: nginx:latest
+            exposedPorts:
+              - 80
+        taskCpu: 256
+        taskMemory: 512
+        architecture: X86_64
+      database:
+        engine: postgres
+        instanceClass: db.t4g.micro
+  testDatabase:
+    type: quant:index:ApplicationDatabase
+    properties:
+      application: ${testApp.appName}
+      instanceClass: db.t4g.micro
+      storageGb: ${storageGb}
+      applyImmediately: ${applyImmediately}
+outputs:
+  appName: ${testApp.appName}
+  instanceId: ${testDatabase.instanceId}
+  instanceClass: ${testDatabase.instanceClass}
+  storageGb: ${testDatabase.storageGb}
+  multiAz: ${testDatabase.multiAz}

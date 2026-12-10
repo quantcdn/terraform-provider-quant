@@ -38,7 +38,9 @@ func (r *environmentResource) Metadata(ctx context.Context, req resource.Metadat
 }
 
 func (r *environmentResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = resource_environment.EnvironmentResourceSchema(ctx)
+	s := resource_environment.EnvironmentResourceSchema(ctx)
+	optionalEnvironmentDatabase(s.Attributes)
+	resp.Schema = s
 }
 
 func (r *environmentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -221,27 +223,10 @@ func callEnvironmentCreateAPI(ctx context.Context, r *environmentResource, data 
 		}
 	}
 
-	// Environment variables — now a types.List of nested EnvironmentValue objects.
-	if !data.Environment.IsNull() && !data.Environment.IsUnknown() {
-		var envValues []resource_environment.EnvironmentValue
-		diags.Append(data.Environment.ElementsAs(ctx, &envValues, false)...)
-		if diags.HasError() {
-			return
-		}
-		var envVars []quantadmingo.CreateEnvironmentRequestEnvironmentInner
-		for _, ev := range envValues {
-			item := quantadmingo.NewCreateEnvironmentRequestEnvironmentInner()
-			if !ev.Name.IsNull() && !ev.Name.IsUnknown() {
-				v := ev.Name.ValueString()
-				item.Name = &v
-			}
-			if !ev.Value.IsNull() && !ev.Value.IsUnknown() {
-				v := ev.Value.ValueString()
-				item.Value = &v
-			}
-			envVars = append(envVars, *item)
-		}
-		sdkReq.Environment = envVars
+	diags.Append(setEnvironmentDatabase(ctx, sdkReq, data.Database, data.Database.CopyFrom)...)
+	diags.Append(setEnvironmentVariables(ctx, sdkReq, data.Environment)...)
+	if diags.HasError() {
+		return
 	}
 
 	org := r.getOrg(data)

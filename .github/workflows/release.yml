@@ -178,6 +178,12 @@ jobs:
           go build -ldflags "-X github.com/quantcdn/terraform-provider-quant/v5/pulumi/provider/pkg/version.Version=${VERSION}" \
             -o ../bin/pulumi-tfgen-quant ./provider/cmd/pulumi-tfgen-quant
 
+      # tfgen runs `pulumi package gen-sdk`; ubuntu-latest (26.04) no longer ships the Pulumi CLI.
+      - name: Install Pulumi CLI
+        uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58 # v6.6.1
+        with:
+          pulumi-version: latest
+
       - name: Generate Node.js SDK
         run: cd pulumi && ../bin/pulumi-tfgen-quant nodejs --out sdk/nodejs
 

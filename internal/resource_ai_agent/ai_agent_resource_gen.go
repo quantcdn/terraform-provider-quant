@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -47,6 +48,12 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 					"description": schema.StringAttribute{
 						Computed: true,
 					},
+					"filter_policies": schema.ListAttribute{
+						ElementType:         types.StringType,
+						Computed:            true,
+						Description:         "Filter policy IDs applied to this agent's requests (organisation agents)",
+						MarkdownDescription: "Filter policy IDs applied to this agent's requests (organisation agents)",
+					},
 					"group": schema.StringAttribute{
 						Computed: true,
 					},
@@ -73,11 +80,39 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 					"max_tokens": schema.Int64Attribute{
 						Computed: true,
 					},
+					"mcp_servers": schema.ListNestedAttribute{
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"server": schema.StringAttribute{
+									Computed: true,
+								},
+								"tools": schema.ListAttribute{
+									ElementType:         types.StringType,
+									Computed:            true,
+									Description:         "Absent: every tool the server allows. Empty: none.",
+									MarkdownDescription: "Absent: every tool the server allows. Empty: none.",
+								},
+							},
+							CustomType: McpServersType{
+								ObjectType: types.ObjectType{
+									AttrTypes: McpServersValue{}.AttributeTypes(ctx),
+								},
+							},
+						},
+						Computed:            true,
+						Description:         "Attached MCP servers. A platform agent shows its organisation overlay's attachments.",
+						MarkdownDescription: "Attached MCP servers. A platform agent shows its organisation overlay's attachments.",
+					},
 					"model_id": schema.StringAttribute{
 						Computed: true,
 					},
 					"name": schema.StringAttribute{
 						Computed: true,
+					},
+					"reasoning_effort": schema.StringAttribute{
+						Computed:            true,
+						Description:         "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
+						MarkdownDescription: "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
 					},
 					"system_prompt": schema.StringAttribute{
 						Computed: true,
@@ -165,6 +200,36 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 					int64validator.Between(1, 200000),
 				},
 			},
+			"mcp_servers": schema.ListNestedAttribute{
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"server": schema.StringAttribute{
+							Required:            true,
+							Description:         "The registered server name",
+							MarkdownDescription: "The registered server name",
+							Validators: []validator.String{
+								stringvalidator.RegexMatches(regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$"), ""),
+							},
+						},
+						"tools": schema.ListAttribute{
+							ElementType:         types.StringType,
+							Optional:            true,
+							Computed:            true,
+							Description:         "Optional. Only these tools of the server. Omit for every tool the server allows; an empty array allows none.",
+							MarkdownDescription: "Optional. Only these tools of the server. Omit for every tool the server allows; an empty array allows none.",
+						},
+					},
+					CustomType: McpServersType{
+						ObjectType: types.ObjectType{
+							AttrTypes: McpServersValue{}.AttributeTypes(ctx),
+						},
+					},
+				},
+				Optional:            true,
+				Computed:            true,
+				Description:         "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. On update, an empty array removes every attachment.",
+				MarkdownDescription: "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. On update, an empty array removes every attachment.",
+			},
 			"message": schema.StringAttribute{
 				Computed: true,
 			},
@@ -179,6 +244,21 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 				Computed:            true,
 				Description:         "The organisation ID",
 				MarkdownDescription: "The organisation ID",
+			},
+			"reasoning_effort": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
+				MarkdownDescription: "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(
+						"low",
+						"medium",
+						"high",
+						"xhigh",
+						"max",
+					),
+				},
 			},
 			"success": schema.BoolAttribute{
 				Computed: true,
@@ -207,10 +287,12 @@ type AiAgentModel struct {
 	GuardrailPreset    types.String `tfsdk:"guardrail_preset"`
 	LongContext        types.Bool   `tfsdk:"long_context"`
 	MaxTokens          types.Int64  `tfsdk:"max_tokens"`
+	McpServers         types.List   `tfsdk:"mcp_servers"`
 	Message            types.String `tfsdk:"message"`
 	ModelId            types.String `tfsdk:"model_id"`
 	Name               types.String `tfsdk:"name"`
 	Organisation       types.String `tfsdk:"organisation"`
+	ReasoningEffort    types.String `tfsdk:"reasoning_effort"`
 	Success            types.Bool   `tfsdk:"success"`
 	SystemPrompt       types.String `tfsdk:"system_prompt"`
 	Temperature        types.Number `tfsdk:"temperature"`
@@ -367,6 +449,24 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 			fmt.Sprintf(`description expected to be basetypes.StringValue, was: %T`, descriptionAttribute))
 	}
 
+	filterPoliciesAttribute, ok := attributes["filter_policies"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`filter_policies is missing from object`)
+
+		return nil, diags
+	}
+
+	filterPoliciesVal, ok := filterPoliciesAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`filter_policies expected to be basetypes.ListValue, was: %T`, filterPoliciesAttribute))
+	}
+
 	groupAttribute, ok := attributes["group"]
 
 	if !ok {
@@ -475,6 +575,24 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 			fmt.Sprintf(`max_tokens expected to be basetypes.Int64Value, was: %T`, maxTokensAttribute))
 	}
 
+	mcpServersAttribute, ok := attributes["mcp_servers"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mcp_servers is missing from object`)
+
+		return nil, diags
+	}
+
+	mcpServersVal, ok := mcpServersAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mcp_servers expected to be basetypes.ListValue, was: %T`, mcpServersAttribute))
+	}
+
 	modelIdAttribute, ok := attributes["model_id"]
 
 	if !ok {
@@ -509,6 +627,24 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`name expected to be basetypes.StringValue, was: %T`, nameAttribute))
+	}
+
+	reasoningEffortAttribute, ok := attributes["reasoning_effort"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`reasoning_effort is missing from object`)
+
+		return nil, diags
+	}
+
+	reasoningEffortVal, ok := reasoningEffortAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`reasoning_effort expected to be basetypes.StringValue, was: %T`, reasoningEffortAttribute))
 	}
 
 	systemPromptAttribute, ok := attributes["system_prompt"]
@@ -577,14 +713,17 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 		CreatedAt:          createdAtVal,
 		CreatedBy:          createdByVal,
 		Description:        descriptionVal,
+		FilterPolicies:     filterPoliciesVal,
 		Group:              groupVal,
 		GuardrailPreset:    guardrailPresetVal,
 		HasOverlay:         hasOverlayVal,
 		IsGlobal:           isGlobalVal,
 		LongContext:        longContextVal,
 		MaxTokens:          maxTokensVal,
+		McpServers:         mcpServersVal,
 		ModelId:            modelIdVal,
 		Name:               nameVal,
+		ReasoningEffort:    reasoningEffortVal,
 		SystemPrompt:       systemPromptVal,
 		Temperature:        temperatureVal,
 		UpdatedAt:          updatedAtVal,
@@ -781,6 +920,24 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 			fmt.Sprintf(`description expected to be basetypes.StringValue, was: %T`, descriptionAttribute))
 	}
 
+	filterPoliciesAttribute, ok := attributes["filter_policies"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`filter_policies is missing from object`)
+
+		return NewAgentValueUnknown(), diags
+	}
+
+	filterPoliciesVal, ok := filterPoliciesAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`filter_policies expected to be basetypes.ListValue, was: %T`, filterPoliciesAttribute))
+	}
+
 	groupAttribute, ok := attributes["group"]
 
 	if !ok {
@@ -889,6 +1046,24 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 			fmt.Sprintf(`max_tokens expected to be basetypes.Int64Value, was: %T`, maxTokensAttribute))
 	}
 
+	mcpServersAttribute, ok := attributes["mcp_servers"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`mcp_servers is missing from object`)
+
+		return NewAgentValueUnknown(), diags
+	}
+
+	mcpServersVal, ok := mcpServersAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`mcp_servers expected to be basetypes.ListValue, was: %T`, mcpServersAttribute))
+	}
+
 	modelIdAttribute, ok := attributes["model_id"]
 
 	if !ok {
@@ -923,6 +1098,24 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`name expected to be basetypes.StringValue, was: %T`, nameAttribute))
+	}
+
+	reasoningEffortAttribute, ok := attributes["reasoning_effort"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`reasoning_effort is missing from object`)
+
+		return NewAgentValueUnknown(), diags
+	}
+
+	reasoningEffortVal, ok := reasoningEffortAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`reasoning_effort expected to be basetypes.StringValue, was: %T`, reasoningEffortAttribute))
 	}
 
 	systemPromptAttribute, ok := attributes["system_prompt"]
@@ -991,14 +1184,17 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 		CreatedAt:          createdAtVal,
 		CreatedBy:          createdByVal,
 		Description:        descriptionVal,
+		FilterPolicies:     filterPoliciesVal,
 		Group:              groupVal,
 		GuardrailPreset:    guardrailPresetVal,
 		HasOverlay:         hasOverlayVal,
 		IsGlobal:           isGlobalVal,
 		LongContext:        longContextVal,
 		MaxTokens:          maxTokensVal,
+		McpServers:         mcpServersVal,
 		ModelId:            modelIdVal,
 		Name:               nameVal,
+		ReasoningEffort:    reasoningEffortVal,
 		SystemPrompt:       systemPromptVal,
 		Temperature:        temperatureVal,
 		UpdatedAt:          updatedAtVal,
@@ -1081,14 +1277,17 @@ type AgentValue struct {
 	CreatedAt          basetypes.StringValue `tfsdk:"created_at"`
 	CreatedBy          basetypes.StringValue `tfsdk:"created_by"`
 	Description        basetypes.StringValue `tfsdk:"description"`
+	FilterPolicies     basetypes.ListValue   `tfsdk:"filter_policies"`
 	Group              basetypes.StringValue `tfsdk:"group"`
 	GuardrailPreset    basetypes.StringValue `tfsdk:"guardrail_preset"`
 	HasOverlay         basetypes.BoolValue   `tfsdk:"has_overlay"`
 	IsGlobal           basetypes.BoolValue   `tfsdk:"is_global"`
 	LongContext        basetypes.BoolValue   `tfsdk:"long_context"`
 	MaxTokens          basetypes.Int64Value  `tfsdk:"max_tokens"`
+	McpServers         basetypes.ListValue   `tfsdk:"mcp_servers"`
 	ModelId            basetypes.StringValue `tfsdk:"model_id"`
 	Name               basetypes.StringValue `tfsdk:"name"`
+	ReasoningEffort    basetypes.StringValue `tfsdk:"reasoning_effort"`
 	SystemPrompt       basetypes.StringValue `tfsdk:"system_prompt"`
 	Temperature        basetypes.NumberValue `tfsdk:"temperature"`
 	UpdatedAt          basetypes.StringValue `tfsdk:"updated_at"`
@@ -1096,7 +1295,7 @@ type AgentValue struct {
 }
 
 func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 18)
+	attrTypes := make(map[string]tftypes.Type, 21)
 
 	var val tftypes.Value
 	var err error
@@ -1114,14 +1313,21 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 	attrTypes["created_at"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["created_by"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["description"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["filter_policies"] = basetypes.ListType{
+		ElemType: types.StringType,
+	}.TerraformType(ctx)
 	attrTypes["group"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["guardrail_preset"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["has_overlay"] = basetypes.BoolType{}.TerraformType(ctx)
 	attrTypes["is_global"] = basetypes.BoolType{}.TerraformType(ctx)
 	attrTypes["long_context"] = basetypes.BoolType{}.TerraformType(ctx)
 	attrTypes["max_tokens"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["mcp_servers"] = basetypes.ListType{
+		ElemType: McpServersValue{}.Type(ctx),
+	}.TerraformType(ctx)
 	attrTypes["model_id"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["name"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["reasoning_effort"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["system_prompt"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["temperature"] = basetypes.NumberType{}.TerraformType(ctx)
 	attrTypes["updated_at"] = basetypes.StringType{}.TerraformType(ctx)
@@ -1130,7 +1336,7 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 18)
+		vals := make(map[string]tftypes.Value, 21)
 
 		val, err = v.AgentId.ToTerraformValue(ctx)
 
@@ -1188,6 +1394,14 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 
 		vals["description"] = val
 
+		val, err = v.FilterPolicies.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["filter_policies"] = val
+
 		val, err = v.Group.ToTerraformValue(ctx)
 
 		if err != nil {
@@ -1236,6 +1450,14 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 
 		vals["max_tokens"] = val
 
+		val, err = v.McpServers.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["mcp_servers"] = val
+
 		val, err = v.ModelId.ToTerraformValue(ctx)
 
 		if err != nil {
@@ -1251,6 +1473,14 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 		}
 
 		vals["name"] = val
+
+		val, err = v.ReasoningEffort.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["reasoning_effort"] = val
 
 		val, err = v.SystemPrompt.ToTerraformValue(ctx)
 
@@ -1305,6 +1535,35 @@ func (v AgentValue) String() string {
 func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
+	mcpServers := types.ListValueMust(
+		McpServersType{
+			basetypes.ObjectType{
+				AttrTypes: McpServersValue{}.AttributeTypes(ctx),
+			},
+		},
+		v.McpServers.Elements(),
+	)
+
+	if v.McpServers.IsNull() {
+		mcpServers = types.ListNull(
+			McpServersType{
+				basetypes.ObjectType{
+					AttrTypes: McpServersValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
+	if v.McpServers.IsUnknown() {
+		mcpServers = types.ListUnknown(
+			McpServersType{
+				basetypes.ObjectType{
+					AttrTypes: McpServersValue{}.AttributeTypes(ctx),
+				},
+			},
+		)
+	}
+
 	var allowedCollectionsVal basetypes.ListValue
 	switch {
 	case v.AllowedCollections.IsUnknown():
@@ -1329,17 +1588,24 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"assigned_skills": basetypes.ListType{
 				ElemType: types.StringType,
 			},
-			"created_at":       basetypes.StringType{},
-			"created_by":       basetypes.StringType{},
-			"description":      basetypes.StringType{},
+			"created_at":  basetypes.StringType{},
+			"created_by":  basetypes.StringType{},
+			"description": basetypes.StringType{},
+			"filter_policies": basetypes.ListType{
+				ElemType: types.StringType,
+			},
 			"group":            basetypes.StringType{},
 			"guardrail_preset": basetypes.StringType{},
 			"has_overlay":      basetypes.BoolType{},
 			"is_global":        basetypes.BoolType{},
 			"long_context":     basetypes.BoolType{},
 			"max_tokens":       basetypes.Int64Type{},
+			"mcp_servers": basetypes.ListType{
+				ElemType: McpServersValue{}.Type(ctx),
+			},
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
+			"reasoning_effort": basetypes.StringType{},
 			"system_prompt":    basetypes.StringType{},
 			"temperature":      basetypes.NumberType{},
 			"updated_at":       basetypes.StringType{},
@@ -1370,17 +1636,24 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"assigned_skills": basetypes.ListType{
 				ElemType: types.StringType,
 			},
-			"created_at":       basetypes.StringType{},
-			"created_by":       basetypes.StringType{},
-			"description":      basetypes.StringType{},
+			"created_at":  basetypes.StringType{},
+			"created_by":  basetypes.StringType{},
+			"description": basetypes.StringType{},
+			"filter_policies": basetypes.ListType{
+				ElemType: types.StringType,
+			},
 			"group":            basetypes.StringType{},
 			"guardrail_preset": basetypes.StringType{},
 			"has_overlay":      basetypes.BoolType{},
 			"is_global":        basetypes.BoolType{},
 			"long_context":     basetypes.BoolType{},
 			"max_tokens":       basetypes.Int64Type{},
+			"mcp_servers": basetypes.ListType{
+				ElemType: McpServersValue{}.Type(ctx),
+			},
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
+			"reasoning_effort": basetypes.StringType{},
 			"system_prompt":    basetypes.StringType{},
 			"temperature":      basetypes.NumberType{},
 			"updated_at":       basetypes.StringType{},
@@ -1411,17 +1684,72 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"assigned_skills": basetypes.ListType{
 				ElemType: types.StringType,
 			},
-			"created_at":       basetypes.StringType{},
-			"created_by":       basetypes.StringType{},
-			"description":      basetypes.StringType{},
+			"created_at":  basetypes.StringType{},
+			"created_by":  basetypes.StringType{},
+			"description": basetypes.StringType{},
+			"filter_policies": basetypes.ListType{
+				ElemType: types.StringType,
+			},
 			"group":            basetypes.StringType{},
 			"guardrail_preset": basetypes.StringType{},
 			"has_overlay":      basetypes.BoolType{},
 			"is_global":        basetypes.BoolType{},
 			"long_context":     basetypes.BoolType{},
 			"max_tokens":       basetypes.Int64Type{},
+			"mcp_servers": basetypes.ListType{
+				ElemType: McpServersValue{}.Type(ctx),
+			},
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
+			"reasoning_effort": basetypes.StringType{},
+			"system_prompt":    basetypes.StringType{},
+			"temperature":      basetypes.NumberType{},
+			"updated_at":       basetypes.StringType{},
+		}), diags
+	}
+
+	var filterPoliciesVal basetypes.ListValue
+	switch {
+	case v.FilterPolicies.IsUnknown():
+		filterPoliciesVal = types.ListUnknown(types.StringType)
+	case v.FilterPolicies.IsNull():
+		filterPoliciesVal = types.ListNull(types.StringType)
+	default:
+		var d diag.Diagnostics
+		filterPoliciesVal, d = types.ListValue(types.StringType, v.FilterPolicies.Elements())
+		diags.Append(d...)
+	}
+
+	if diags.HasError() {
+		return types.ObjectUnknown(map[string]attr.Type{
+			"agent_id": basetypes.StringType{},
+			"allowed_collections": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+			"allowed_tools": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+			"assigned_skills": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+			"created_at":  basetypes.StringType{},
+			"created_by":  basetypes.StringType{},
+			"description": basetypes.StringType{},
+			"filter_policies": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+			"group":            basetypes.StringType{},
+			"guardrail_preset": basetypes.StringType{},
+			"has_overlay":      basetypes.BoolType{},
+			"is_global":        basetypes.BoolType{},
+			"long_context":     basetypes.BoolType{},
+			"max_tokens":       basetypes.Int64Type{},
+			"mcp_servers": basetypes.ListType{
+				ElemType: McpServersValue{}.Type(ctx),
+			},
+			"model_id":         basetypes.StringType{},
+			"name":             basetypes.StringType{},
+			"reasoning_effort": basetypes.StringType{},
 			"system_prompt":    basetypes.StringType{},
 			"temperature":      basetypes.NumberType{},
 			"updated_at":       basetypes.StringType{},
@@ -1439,17 +1767,24 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 		"assigned_skills": basetypes.ListType{
 			ElemType: types.StringType,
 		},
-		"created_at":       basetypes.StringType{},
-		"created_by":       basetypes.StringType{},
-		"description":      basetypes.StringType{},
+		"created_at":  basetypes.StringType{},
+		"created_by":  basetypes.StringType{},
+		"description": basetypes.StringType{},
+		"filter_policies": basetypes.ListType{
+			ElemType: types.StringType,
+		},
 		"group":            basetypes.StringType{},
 		"guardrail_preset": basetypes.StringType{},
 		"has_overlay":      basetypes.BoolType{},
 		"is_global":        basetypes.BoolType{},
 		"long_context":     basetypes.BoolType{},
 		"max_tokens":       basetypes.Int64Type{},
+		"mcp_servers": basetypes.ListType{
+			ElemType: McpServersValue{}.Type(ctx),
+		},
 		"model_id":         basetypes.StringType{},
 		"name":             basetypes.StringType{},
+		"reasoning_effort": basetypes.StringType{},
 		"system_prompt":    basetypes.StringType{},
 		"temperature":      basetypes.NumberType{},
 		"updated_at":       basetypes.StringType{},
@@ -1473,14 +1808,17 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"created_at":          v.CreatedAt,
 			"created_by":          v.CreatedBy,
 			"description":         v.Description,
+			"filter_policies":     filterPoliciesVal,
 			"group":               v.Group,
 			"guardrail_preset":    v.GuardrailPreset,
 			"has_overlay":         v.HasOverlay,
 			"is_global":           v.IsGlobal,
 			"long_context":        v.LongContext,
 			"max_tokens":          v.MaxTokens,
+			"mcp_servers":         mcpServers,
 			"model_id":            v.ModelId,
 			"name":                v.Name,
+			"reasoning_effort":    v.ReasoningEffort,
 			"system_prompt":       v.SystemPrompt,
 			"temperature":         v.Temperature,
 			"updated_at":          v.UpdatedAt,
@@ -1532,6 +1870,10 @@ func (v AgentValue) Equal(o attr.Value) bool {
 		return false
 	}
 
+	if !v.FilterPolicies.Equal(other.FilterPolicies) {
+		return false
+	}
+
 	if !v.Group.Equal(other.Group) {
 		return false
 	}
@@ -1556,11 +1898,19 @@ func (v AgentValue) Equal(o attr.Value) bool {
 		return false
 	}
 
+	if !v.McpServers.Equal(other.McpServers) {
+		return false
+	}
+
 	if !v.ModelId.Equal(other.ModelId) {
 		return false
 	}
 
 	if !v.Name.Equal(other.Name) {
+		return false
+	}
+
+	if !v.ReasoningEffort.Equal(other.ReasoningEffort) {
 		return false
 	}
 
@@ -1599,19 +1949,455 @@ func (v AgentValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 		"assigned_skills": basetypes.ListType{
 			ElemType: types.StringType,
 		},
-		"created_at":       basetypes.StringType{},
-		"created_by":       basetypes.StringType{},
-		"description":      basetypes.StringType{},
+		"created_at":  basetypes.StringType{},
+		"created_by":  basetypes.StringType{},
+		"description": basetypes.StringType{},
+		"filter_policies": basetypes.ListType{
+			ElemType: types.StringType,
+		},
 		"group":            basetypes.StringType{},
 		"guardrail_preset": basetypes.StringType{},
 		"has_overlay":      basetypes.BoolType{},
 		"is_global":        basetypes.BoolType{},
 		"long_context":     basetypes.BoolType{},
 		"max_tokens":       basetypes.Int64Type{},
+		"mcp_servers": basetypes.ListType{
+			ElemType: McpServersValue{}.Type(ctx),
+		},
 		"model_id":         basetypes.StringType{},
 		"name":             basetypes.StringType{},
+		"reasoning_effort": basetypes.StringType{},
 		"system_prompt":    basetypes.StringType{},
 		"temperature":      basetypes.NumberType{},
 		"updated_at":       basetypes.StringType{},
 	}
 }
+
+var _ basetypes.ObjectTypable = McpServersType{}
+
+type McpServersType struct {
+	basetypes.ObjectType
+}
+
+func (t McpServersType) Equal(o attr.Type) bool {
+	other, ok := o.(McpServersType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t McpServersType) String() string {
+	return "McpServersType"
+}
+
+func (t McpServersType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	serverAttribute, ok := attributes["server"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`server is missing from object`)
+
+		return nil, diags
+	}
+
+	serverVal, ok := serverAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`server expected to be basetypes.StringValue, was: %T`, serverAttribute))
+	}
+
+	toolsAttribute, ok := attributes["tools"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`tools is missing from object`)
+
+		return nil, diags
+	}
+
+	toolsVal, ok := toolsAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`tools expected to be basetypes.ListValue, was: %T`, toolsAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return McpServersValue{
+		Server: serverVal,
+		Tools:  toolsVal,
+		state:  attr.ValueStateKnown,
+	}, diags
+}
+
+func NewMcpServersValueNull() McpServersValue {
+	return McpServersValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewMcpServersValueUnknown() McpServersValue {
+	return McpServersValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewMcpServersValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (McpServersValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing McpServersValue Attribute Value",
+				"While creating a McpServersValue value, a missing attribute value was detected. "+
+					"A McpServersValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("McpServersValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid McpServersValue Attribute Type",
+				"While creating a McpServersValue value, an invalid attribute value was detected. "+
+					"A McpServersValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("McpServersValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("McpServersValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra McpServersValue Attribute Value",
+				"While creating a McpServersValue value, an extra attribute value was detected. "+
+					"A McpServersValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra McpServersValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewMcpServersValueUnknown(), diags
+	}
+
+	serverAttribute, ok := attributes["server"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`server is missing from object`)
+
+		return NewMcpServersValueUnknown(), diags
+	}
+
+	serverVal, ok := serverAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`server expected to be basetypes.StringValue, was: %T`, serverAttribute))
+	}
+
+	toolsAttribute, ok := attributes["tools"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`tools is missing from object`)
+
+		return NewMcpServersValueUnknown(), diags
+	}
+
+	toolsVal, ok := toolsAttribute.(basetypes.ListValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`tools expected to be basetypes.ListValue, was: %T`, toolsAttribute))
+	}
+
+	if diags.HasError() {
+		return NewMcpServersValueUnknown(), diags
+	}
+
+	return McpServersValue{
+		Server: serverVal,
+		Tools:  toolsVal,
+		state:  attr.ValueStateKnown,
+	}, diags
+}
+
+func NewMcpServersValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) McpServersValue {
+	object, diags := NewMcpServersValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewMcpServersValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t McpServersType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewMcpServersValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewMcpServersValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewMcpServersValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewMcpServersValueMust(McpServersValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t McpServersType) ValueType(ctx context.Context) attr.Value {
+	return McpServersValue{}
+}
+
+var _ basetypes.ObjectValuable = McpServersValue{}
+
+type McpServersValue struct {
+	Server basetypes.StringValue `tfsdk:"server"`
+	Tools  basetypes.ListValue   `tfsdk:"tools"`
+	state  attr.ValueState
+}
+
+func (v McpServersValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["server"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["tools"] = basetypes.ListType{
+		ElemType: types.StringType,
+	}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.Server.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["server"] = val
+
+		val, err = v.Tools.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["tools"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v McpServersValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v McpServersValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v McpServersValue) String() string {
+	return "McpServersValue"
+}
+
+func (v McpServersValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var toolsVal basetypes.ListValue
+	switch {
+	case v.Tools.IsUnknown():
+		toolsVal = types.ListUnknown(types.StringType)
+	case v.Tools.IsNull():
+		toolsVal = types.ListNull(types.StringType)
+	default:
+		var d diag.Diagnostics
+		toolsVal, d = types.ListValue(types.StringType, v.Tools.Elements())
+		diags.Append(d...)
+	}
+
+	if diags.HasError() {
+		return types.ObjectUnknown(map[string]attr.Type{
+			"server": basetypes.StringType{},
+			"tools": basetypes.ListType{
+				ElemType: types.StringType,
+			},
+		}), diags
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"server": basetypes.StringType{},
+		"tools": basetypes.ListType{
+			ElemType: types.StringType,
+		},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"server": v.Server,
+			"tools":  toolsVal,
+		})
+
+	return objVal, diags
+}
+
+func (v McpServersValue) Equal(o attr.Value) bool {
+	other, ok := o.(McpServersValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.Server.Equal(other.Server) {
+		return false
+	}
+
+	if !v.Tools.Equal(other.Tools) {
+		return false
+	}
+
+	return true
+}
+
+func (v McpServersValue) Type(ctx context.Context) attr.Type {
+	return McpServersType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v McpServersValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"server": basetypes.StringType{},
+		"tools": basetypes.ListType{
+			ElemType: types.StringType,
+		},
+	}
+}
+
+var _ basetypes.ObjectTypable = McpServersType{}
+
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectValuable = McpServersValue{}
+
+
+
+
+
+
+
+
+

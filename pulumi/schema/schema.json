@@ -137,6 +137,13 @@
                 "description": {
                     "type": "string"
                 },
+                "filterPolicies": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Filter policy IDs applied to this agent's requests (organisation agents)\n"
+                },
                 "group": {
                     "type": "string"
                 },
@@ -159,11 +166,22 @@
                 "maxTokens": {
                     "type": "integer"
                 },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentAgentMcpServer:AiAgentAgentMcpServer"
+                    },
+                    "description": "Attached MCP servers. A platform agent shows its organisation overlay's attachments.\n"
+                },
                 "modelId": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.\n"
                 },
                 "systemPrompt": {
                     "type": "string"
@@ -186,17 +204,70 @@
                         "createdAt",
                         "createdBy",
                         "description",
+                        "filterPolicies",
                         "group",
                         "guardrailPreset",
                         "hasOverlay",
                         "isGlobal",
                         "longContext",
                         "maxTokens",
+                        "mcpServers",
                         "modelId",
                         "name",
+                        "reasoningEffort",
                         "systemPrompt",
                         "temperature",
                         "updatedAt"
+                    ]
+                }
+            }
+        },
+        "quant:index/AiAgentAgentMcpServer:AiAgentAgentMcpServer": {
+            "properties": {
+                "server": {
+                    "type": "string"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Absent: every tool the server allows. Empty: none.\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "server",
+                        "tools"
+                    ]
+                }
+            }
+        },
+        "quant:index/AiAgentMcpServer:AiAgentMcpServer": {
+            "properties": {
+                "server": {
+                    "type": "string",
+                    "description": "The registered server name\n"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Optional. Only these tools of the server. Omit for every tool the server allows; an empty array allows none.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "server"
+            ],
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "server",
+                        "tools"
                     ]
                 }
             }
@@ -238,6 +309,33 @@
                 }
             }
         },
+        "quant:index/AiAgentOverlayMcpServer:AiAgentOverlayMcpServer": {
+            "properties": {
+                "server": {
+                    "type": "string",
+                    "description": "The registered server name\n"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Optional. Only these tools of the server. Omit for every tool the server allows; an empty array allows none.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "server"
+            ],
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "server",
+                        "tools"
+                    ]
+                }
+            }
+        },
         "quant:index/AiAgentOverlayOverlay:AiAgentOverlayOverlay": {
             "properties": {
                 "additionalSkills": {
@@ -270,14 +368,33 @@
                         "type": "string"
                     }
                 },
+                "filterPolicies": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "guardrailPreset": {
                     "type": "string"
+                },
+                "longContext": {
+                    "type": "boolean"
                 },
                 "maxTokens": {
                     "type": "integer"
                 },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentOverlayOverlayMcpServer:AiAgentOverlayOverlayMcpServer"
+                    }
+                },
                 "modelId": {
                     "type": "string"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort for this organisation. Overrides the global agent value.\n"
                 },
                 "systemPromptAppend": {
                     "type": "string"
@@ -298,15 +415,92 @@
                         "allowedCollections",
                         "disabledSkills",
                         "disabledTools",
+                        "filterPolicies",
                         "guardrailPreset",
+                        "longContext",
                         "maxTokens",
+                        "mcpServers",
                         "modelId",
+                        "reasoningEffort",
                         "systemPromptAppend",
                         "temperature",
                         "version"
                     ]
                 }
             }
+        },
+        "quant:index/AiAgentOverlayOverlayMcpServer:AiAgentOverlayOverlayMcpServer": {
+            "properties": {
+                "server": {
+                    "type": "string"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "server",
+                        "tools"
+                    ]
+                }
+            }
+        },
+        "quant:index/AiAutoModeGroup:AiAutoModeGroup": {
+            "properties": {
+                "revision": {
+                    "type": "integer",
+                    "description": "Revision of the setting. The provider sends it on update; a stale value returns 409.\n"
+                },
+                "roles": {
+                    "$ref": "#/types/quant:index/AiAutoModeGroupRoles:AiAutoModeGroupRoles"
+                }
+            },
+            "type": "object",
+            "required": [
+                "roles"
+            ],
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "revision",
+                        "roles"
+                    ]
+                }
+            }
+        },
+        "quant:index/AiAutoModeGroupRoles:AiAutoModeGroupRoles": {
+            "properties": {
+                "deep": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "fast": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "standard": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "type": "object",
+            "required": [
+                "deep",
+                "fast",
+                "standard"
+            ]
         },
         "quant:index/AiCustomToolTool:AiCustomToolTool": {
             "properties": {
@@ -826,6 +1020,10 @@
                 "imageReference": {
                     "$ref": "#/types/quant:index/ApplicationComposeDefinitionContainerImageReference:ApplicationComposeDefinitionContainerImageReference"
                 },
+                "loadBalancerHealthCheck": {
+                    "$ref": "#/types/quant:index/ApplicationComposeDefinitionContainerLoadBalancerHealthCheck:ApplicationComposeDefinitionContainerLoadBalancerHealthCheck",
+                    "description": "Load balancer health check for the ports this container exposes. Null or omitted uses the platform default (GET / every 45 seconds). Each property is optional; an omitted or null property takes its default. The check passes when the response status is 2xx or one of 300, 301, 302, 304, 308, 400, 401, 403 and 404, so it confirms the container answers, not that the application is correct. A change applies to the load balancer when it is saved. Distinct from healthCheck, which is the container-level command check. Quant base images (app-apache-php and images built on it) serve /_quant/health as a static response without running the application or reading shared volumes: use it when rendering the home page is expensive. On a container update, the object replaces the stored one; null resets it to the default. Compose import maps the service labels quant.healthcheck.path and quant.healthcheck.interval to it.\n"
+                },
                 "memory": {
                     "type": "integer",
                     "description": "Container-level memory hard limit (MiB)\n"
@@ -886,6 +1084,7 @@
                         "exposedPorts",
                         "healthCheck",
                         "imageReference",
+                        "loadBalancerHealthCheck",
                         "memory",
                         "memoryReservation",
                         "mountPoints",
@@ -997,6 +1196,27 @@
                 "type"
             ]
         },
+        "quant:index/ApplicationComposeDefinitionContainerLoadBalancerHealthCheck:ApplicationComposeDefinitionContainerLoadBalancerHealthCheck": {
+            "properties": {
+                "intervalSeconds": {
+                    "type": "integer",
+                    "description": "Seconds between checks.\n"
+                },
+                "path": {
+                    "type": "string",
+                    "description": "Path the load balancer requests. Starts with /.\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "intervalSeconds",
+                        "path"
+                    ]
+                }
+            }
+        },
         "quant:index/ApplicationComposeDefinitionContainerMountPoint:ApplicationComposeDefinitionContainerMountPoint": {
             "properties": {
                 "containerPath": {
@@ -1090,6 +1310,10 @@
         },
         "quant:index/ApplicationDatabase:ApplicationDatabase": {
             "properties": {
+                "class": {
+                    "type": "string",
+                    "description": "The database class.\n"
+                },
                 "engine": {
                     "type": "string",
                     "description": "Database engine type (MySQL 8.4, Postgres)\n"
@@ -1097,6 +1321,10 @@
                 "instanceClass": {
                     "type": "string",
                     "description": "Database instance class\n"
+                },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only: the capacity ceiling in ACUs, in steps of 0.5.\n"
                 },
                 "multiAz": {
                     "type": "boolean",
@@ -1120,15 +1348,17 @@
                 },
                 "storageGb": {
                     "type": "integer",
-                    "description": "Allocated storage in GiB\n"
+                    "description": "Allocated storage in GiB. Storage autoscaling is on, up to 1000.\n"
                 }
             },
             "type": "object",
             "language": {
                 "nodejs": {
                     "requiredOutputs": [
+                        "class",
                         "engine",
                         "instanceClass",
+                        "maxAcu",
                         "multiAz",
                         "rdsInstanceEndpoint",
                         "rdsInstanceEngine",
@@ -1353,6 +1583,39 @@
                 }
             }
         },
+        "quant:index/CronJobLastRun:CronJobLastRun": {
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "errorMessage": {
+                    "type": "string",
+                    "description": "Why the run failed, in plain text. Set when the status is FAILED_TO_START.\n"
+                },
+                "exitCode": {
+                    "type": "integer"
+                },
+                "runId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "description": "FAILED_TO_START: the task could not be launched, so the command never ran (for example, the job targets a container that no longer exists).\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "createdAt",
+                        "errorMessage",
+                        "exitCode",
+                        "runId",
+                        "status"
+                    ]
+                }
+            }
+        },
         "quant:index/DomainDnsGoLiveRecord:DomainDnsGoLiveRecord": {
             "properties": {
                 "description": {
@@ -1530,6 +1793,10 @@
                 "imageReference": {
                     "$ref": "#/types/quant:index/EnvironmentComposeDefinitionContainerImageReference:EnvironmentComposeDefinitionContainerImageReference"
                 },
+                "loadBalancerHealthCheck": {
+                    "$ref": "#/types/quant:index/EnvironmentComposeDefinitionContainerLoadBalancerHealthCheck:EnvironmentComposeDefinitionContainerLoadBalancerHealthCheck",
+                    "description": "Load balancer health check for the ports this container exposes. Null or omitted uses the platform default (GET / every 45 seconds). Each property is optional; an omitted or null property takes its default. The check passes when the response status is 2xx or one of 300, 301, 302, 304, 308, 400, 401, 403 and 404, so it confirms the container answers, not that the application is correct. A change applies to the load balancer when it is saved. Distinct from healthCheck, which is the container-level command check. Quant base images (app-apache-php and images built on it) serve /_quant/health as a static response without running the application or reading shared volumes: use it when rendering the home page is expensive. On a container update, the object replaces the stored one; null resets it to the default. Compose import maps the service labels quant.healthcheck.path and quant.healthcheck.interval to it.\n"
+                },
                 "memory": {
                     "type": "integer",
                     "description": "Container-level memory hard limit (MiB)\n"
@@ -1590,6 +1857,7 @@
                         "exposedPorts",
                         "healthCheck",
                         "imageReference",
+                        "loadBalancerHealthCheck",
                         "memory",
                         "memoryReservation",
                         "mountPoints",
@@ -1701,6 +1969,27 @@
                 "type"
             ]
         },
+        "quant:index/EnvironmentComposeDefinitionContainerLoadBalancerHealthCheck:EnvironmentComposeDefinitionContainerLoadBalancerHealthCheck": {
+            "properties": {
+                "intervalSeconds": {
+                    "type": "integer",
+                    "description": "Seconds between checks.\n"
+                },
+                "path": {
+                    "type": "string",
+                    "description": "Path the load balancer requests. Starts with /.\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "intervalSeconds",
+                        "path"
+                    ]
+                }
+            }
+        },
         "quant:index/EnvironmentComposeDefinitionContainerMountPoint:EnvironmentComposeDefinitionContainerMountPoint": {
             "properties": {
                 "containerPath": {
@@ -1800,11 +2089,19 @@
                         "type": "string"
                     }
                 },
+                "consecutiveFailures": {
+                    "type": "integer",
+                    "description": "Failed runs (FAILED or FAILED_TO_START) from the newest run back to the first run that did not fail, counted over the latest 10 runs. 0 when the newest run did not fail. Sent by the cron list.\n"
+                },
                 "description": {
                     "type": "string"
                 },
                 "isEnabled": {
                     "type": "boolean"
+                },
+                "lastRun": {
+                    "$ref": "#/types/quant:index/EnvironmentCronLastRun:EnvironmentCronLastRun",
+                    "description": "Summary of the newest run of a cron job.\n"
                 },
                 "name": {
                     "type": "string"
@@ -1821,14 +2118,74 @@
                 "nodejs": {
                     "requiredOutputs": [
                         "commands",
+                        "consecutiveFailures",
                         "description",
                         "isEnabled",
+                        "lastRun",
                         "name",
                         "scheduleExpression",
                         "targetContainerName"
                     ]
                 }
             }
+        },
+        "quant:index/EnvironmentCronLastRun:EnvironmentCronLastRun": {
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "errorMessage": {
+                    "type": "string",
+                    "description": "Why the run failed, in plain text. Set when the status is FAILED_TO_START.\n"
+                },
+                "exitCode": {
+                    "type": "integer"
+                },
+                "runId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "description": "FAILED_TO_START: the task could not be launched, so the command never ran (for example, the job targets a container that no longer exists).\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "createdAt",
+                        "errorMessage",
+                        "exitCode",
+                        "runId",
+                        "status"
+                    ]
+                }
+            }
+        },
+        "quant:index/EnvironmentDatabase:EnvironmentDatabase": {
+            "properties": {
+                "copyFrom": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabaseCopyFrom:EnvironmentDatabaseCopyFrom",
+                    "description": "Optional. Copy an existing environment's database into the new environment's database. The copy is a database sync that starts once the new database exists; follow it with GET .../sync/database. Needs the\u003cspan pulumi-lang-nodejs=\" triggerSync \" pulumi-lang-dotnet=\" TriggerSync \" pulumi-lang-go=\" triggerSync \" pulumi-lang-python=\" trigger_sync \" pulumi-lang-yaml=\" triggerSync \" pulumi-lang-java=\" triggerSync \" pulumi-lang-hcl=\" trigger_sync \"\u003e triggerSync \u003c/span\u003epermission (and\u003cspan pulumi-lang-nodejs=\" triggerProdSync \" pulumi-lang-dotnet=\" TriggerProdSync \" pulumi-lang-go=\" triggerProdSync \" pulumi-lang-python=\" trigger_prod_sync \" pulumi-lang-yaml=\" triggerProdSync \" pulumi-lang-java=\" triggerProdSync \" pulumi-lang-hcl=\" trigger_prod_sync \"\u003e triggerProdSync \u003c/span\u003ewith a write token when the new environment is production), else 403.\n"
+                }
+            },
+            "type": "object"
+        },
+        "quant:index/EnvironmentDatabaseCopyFrom:EnvironmentDatabaseCopyFrom": {
+            "properties": {
+                "mtkConfig": {
+                    "type": "string",
+                    "description": "Optional. Base64 MTK YAML, as the database sync endpoint takes.\n"
+                },
+                "sourceEnvironment": {
+                    "type": "string",
+                    "description": "The environment to copy the database from. Must exist and must not be the new environment.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "sourceEnvironment"
+            ]
         },
         "quant:index/EnvironmentEnvironment:EnvironmentEnvironment": {
             "properties": {
@@ -2102,6 +2459,78 @@
                 }
             }
         },
+        "quant:index/RuleAuthSchedule:RuleAuthSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleAuthScheduleOnce:RuleAuthScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleAuthScheduleWeekly:RuleAuthScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleAuthScheduleOnce:RuleAuthScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleAuthScheduleWeekly:RuleAuthScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleBotChallengeActionConfig:RuleBotChallengeActionConfig": {
             "properties": {
                 "robotChallengeChallengeTtl": {
@@ -2115,6 +2544,10 @@
                 "robotChallengeVerificationTtl": {
                     "type": "integer",
                     "description": "Verification TTL in seconds\n"
+                },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeActionConfigRobotChallengeVerifiedBots:RuleBotChallengeActionConfigRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged.\n"
                 }
             },
             "type": "object",
@@ -2123,10 +2556,155 @@
                     "requiredOutputs": [
                         "robotChallengeChallengeTtl",
                         "robotChallengeType",
-                        "robotChallengeVerificationTtl"
+                        "robotChallengeVerificationTtl",
+                        "robotChallengeVerifiedBots"
                     ]
                 }
             }
+        },
+        "quant:index/RuleBotChallengeActionConfigRobotChallengeVerifiedBots:RuleBotChallengeActionConfigRobotChallengeVerifiedBots": {
+            "properties": {
+                "aiSearch": {
+                    "type": "string",
+                    "description": "AI search and user fetchers: OAI-SearchBot, ChatGPT-User, PerplexityBot, Meta-ExternalFetcher\n"
+                },
+                "monitor": {
+                    "type": "string",
+                    "description": "Uptime monitors: UptimeRobot, Pingdom\n"
+                },
+                "other": {
+                    "type": "string",
+                    "description": "Other verified bots: AdsBot-Google, Mediapartners-Google, GoogleOther, adidxbot\n"
+                },
+                "preview": {
+                    "type": "string",
+                    "description": "Link previews: Facebook, WhatsApp, LinkedIn, X, Telegram, BingPreview\n"
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Search crawlers: Googlebot, Bingbot, Applebot, DuckDuckBot, Yandex, Baidu\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "aiSearch",
+                        "monitor",
+                        "other",
+                        "preview",
+                        "search"
+                    ]
+                }
+            }
+        },
+        "quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots": {
+            "properties": {
+                "aiSearch": {
+                    "type": "string",
+                    "description": "AI search and user fetchers: OAI-SearchBot, ChatGPT-User, PerplexityBot, Meta-ExternalFetcher\n"
+                },
+                "monitor": {
+                    "type": "string",
+                    "description": "Uptime monitors: UptimeRobot, Pingdom\n"
+                },
+                "other": {
+                    "type": "string",
+                    "description": "Other verified bots: AdsBot-Google, Mediapartners-Google, GoogleOther, adidxbot\n"
+                },
+                "preview": {
+                    "type": "string",
+                    "description": "Link previews: Facebook, WhatsApp, LinkedIn, X, Telegram, BingPreview\n"
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Search crawlers: Googlebot, Bingbot, Applebot, DuckDuckBot, Yandex, Baidu\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "aiSearch",
+                        "monitor",
+                        "other",
+                        "preview",
+                        "search"
+                    ]
+                }
+            }
+        },
+        "quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeScheduleOnce:RuleBotChallengeScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeScheduleWeekly:RuleBotChallengeScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleBotChallengeScheduleOnce:RuleBotChallengeScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleBotChallengeScheduleWeekly:RuleBotChallengeScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleContentFilterActionConfig:RuleContentFilterActionConfig": {
             "properties": {
@@ -2143,6 +2721,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleContentFilterScheduleOnce:RuleContentFilterScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleContentFilterScheduleWeekly:RuleContentFilterScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleContentFilterScheduleOnce:RuleContentFilterScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleContentFilterScheduleWeekly:RuleContentFilterScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleCustomResponseActionConfig:RuleCustomResponseActionConfig": {
             "properties": {
@@ -2165,6 +2815,78 @@
                 }
             }
         },
+        "quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseScheduleOnce:RuleCustomResponseScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseScheduleWeekly:RuleCustomResponseScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleCustomResponseScheduleOnce:RuleCustomResponseScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleCustomResponseScheduleWeekly:RuleCustomResponseScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleFunctionActionConfig:RuleFunctionActionConfig": {
             "properties": {
                 "fnUuid": {
@@ -2180,6 +2902,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleFunctionSchedule:RuleFunctionSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleFunctionScheduleOnce:RuleFunctionScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleFunctionScheduleWeekly:RuleFunctionScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleFunctionScheduleOnce:RuleFunctionScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleFunctionScheduleWeekly:RuleFunctionScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleHeadersActionConfig:RuleHeadersActionConfig": {
             "properties": {
@@ -2199,6 +2993,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleHeadersSchedule:RuleHeadersSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleHeadersScheduleOnce:RuleHeadersScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleHeadersScheduleWeekly:RuleHeadersScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleHeadersScheduleOnce:RuleHeadersScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleHeadersScheduleWeekly:RuleHeadersScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/RuleProxyActionConfig:RuleProxyActionConfig": {
             "properties": {
@@ -2251,11 +3117,15 @@
                     "items": {
                         "type": "string"
                     },
-                    "description": "Status codes for failover (default: 200,404,301,302,304)\n"
+                    "description": "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With\u003cspan pulumi-lang-nodejs=\" failoverMode \" pulumi-lang-dotnet=\" FailoverMode \" pulumi-lang-go=\" failoverMode \" pulumi-lang-python=\" failover_mode \" pulumi-lang-yaml=\" failoverMode \" pulumi-lang-java=\" failoverMode \" pulumi-lang-hcl=\" failover_mode \"\u003e failoverMode \u003c/span\u003etrue, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422 (it would fail over on every response). A PATCH replaces the list.\n"
                 },
                 "failoverOriginTtfb": {
                     "type": "string",
                     "description": "Failover TTFB threshold\n"
+                },
+                "failoverThreshold": {
+                    "type": "integer",
+                    "description": "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3).\n"
                 },
                 "host": {
                     "type": "string",
@@ -2351,6 +3221,7 @@
                         "failoverMode",
                         "failoverOriginStatusCodes",
                         "failoverOriginTtfb",
+                        "failoverThreshold",
                         "host",
                         "injectHeaders",
                         "notify",
@@ -2646,6 +3517,78 @@
                 }
             }
         },
+        "quant:index/RuleProxySchedule:RuleProxySchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleProxyScheduleOnce:RuleProxyScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleProxyScheduleWeekly:RuleProxyScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleProxyScheduleOnce:RuleProxyScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleProxyScheduleWeekly:RuleProxyScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleProxyWafConfig:RuleProxyWafConfig": {
             "properties": {
                 "allowIps": {
@@ -2895,6 +3838,78 @@
                 }
             }
         },
+        "quant:index/RuleRedirectSchedule:RuleRedirectSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleRedirectScheduleOnce:RuleRedirectScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleRedirectScheduleWeekly:RuleRedirectScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleRedirectScheduleOnce:RuleRedirectScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleRedirectScheduleWeekly:RuleRedirectScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
+        },
         "quant:index/RuleServeStaticActionConfig:RuleServeStaticActionConfig": {
             "properties": {
                 "staticFilePath": {
@@ -2910,6 +3925,78 @@
                     ]
                 }
             }
+        },
+        "quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule": {
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "description": "active_during: the rule applies only inside the windows. inactive_during: the rule applies only outside them.\n"
+                },
+                "onces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleServeStaticScheduleOnce:RuleServeStaticScheduleOnce"
+                    },
+                    "description": "One-off ranges. Stored as an empty list when omitted.\n"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA time zone name, or UTC. Invalid values return 422.\n"
+                },
+                "weeklies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/RuleServeStaticScheduleWeekly:RuleServeStaticScheduleWeekly"
+                    },
+                    "description": "Weekly windows. Stored as an empty list when omitted.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "mode",
+                "timezone"
+            ]
+        },
+        "quant:index/RuleServeStaticScheduleOnce:RuleServeStaticScheduleOnce": {
+            "properties": {
+                "end": {
+                    "type": "string",
+                    "description": "Local date and time after start, YYYY-MM-DDTHH:MM, no offset.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local date and time, YYYY-MM-DDTHH:MM, no offset.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "end",
+                "start"
+            ]
+        },
+        "quant:index/RuleServeStaticScheduleWeekly:RuleServeStaticScheduleWeekly": {
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 24:00.\n"
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Local time HH:MM, 00:00 to 23:59.\n"
+                }
+            },
+            "type": "object",
+            "required": [
+                "days",
+                "end",
+                "start"
+            ]
         },
         "quant:index/SlackBotAgentAccessControl:SlackBotAgentAccessControl": {
             "type": "object"
@@ -3006,6 +4093,10 @@
                 "name": {
                     "type": "string"
                 },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.\n"
+                },
                 "sessionTtlDays": {
                     "type": "integer"
                 },
@@ -3050,6 +4141,7 @@
                         "maxTokens",
                         "modelId",
                         "name",
+                        "reasoningEffort",
                         "sessionTtlDays",
                         "setupType",
                         "status",
@@ -3419,6 +4511,13 @@
                 "maxTokens": {
                     "type": "integer"
                 },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentMcpServer:AiAgentMcpServer"
+                    },
+                    "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. On update, an empty array removes every attachment."
+                },
                 "message": {
                     "type": "string"
                 },
@@ -3431,6 +4530,14 @@
                 "organisation": {
                     "type": "string",
                     "description": "The organisation ID"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
+                },
+                "responseFormat": {
+                    "type": "string",
+                    "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
                 },
                 "success": {
                     "type": "boolean"
@@ -3455,10 +4562,12 @@
                 "guardrailPreset",
                 "longContext",
                 "maxTokens",
+                "mcpServers",
                 "message",
                 "modelId",
                 "name",
                 "organisation",
+                "reasoningEffort",
                 "success",
                 "systemPrompt",
                 "temperature"
@@ -3515,6 +4624,13 @@
                 "maxTokens": {
                     "type": "integer"
                 },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentMcpServer:AiAgentMcpServer"
+                    },
+                    "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. On update, an empty array removes every attachment."
+                },
                 "modelId": {
                     "type": "string"
                 },
@@ -3524,6 +4640,14 @@
                 "organisation": {
                     "type": "string",
                     "description": "The organisation ID"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
+                },
+                "responseFormat": {
+                    "type": "string",
+                    "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
                 },
                 "systemPrompt": {
                     "type": "string"
@@ -3594,6 +4718,13 @@
                     "maxTokens": {
                         "type": "integer"
                     },
+                    "mcpServers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/types/quant:index/AiAgentMcpServer:AiAgentMcpServer"
+                        },
+                        "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. On update, an empty array removes every attachment."
+                    },
                     "message": {
                         "type": "string"
                     },
@@ -3606,6 +4737,14 @@
                     "organisation": {
                         "type": "string",
                         "description": "The organisation ID"
+                    },
+                    "reasoningEffort": {
+                        "type": "string",
+                        "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
+                    },
+                    "responseFormat": {
+                        "type": "string",
+                        "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
                     },
                     "success": {
                         "type": "boolean"
@@ -3665,13 +4804,31 @@
                     },
                     "description": "Tool names to remove"
                 },
+                "filterPolicies": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Filter policy IDs applied to this agent's requests for this organisation, with any organisation-wide mandatory policies"
+                },
                 "guardrailPreset": {
                     "type": "string",
                     "description": "Guardrail preset"
                 },
+                "longContext": {
+                    "type": "boolean",
+                    "description": "Force the 1M context window on (true) or off (false) for this organisation. Omit or null to use the platform default."
+                },
                 "maxTokens": {
                     "type": "integer",
                     "description": "Override max tokens"
+                },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentOverlayMcpServer:AiAgentOverlayMcpServer"
+                    },
+                    "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. The overlay PUT replaces the whole overlay: omit the field or send an empty array to remove every attachment."
                 },
                 "modelId": {
                     "type": "string",
@@ -3683,6 +4840,10 @@
                 },
                 "overlay": {
                     "$ref": "#/types/quant:index/AiAgentOverlayOverlay:AiAgentOverlayOverlay"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Override the reasoning effort. Must be one of the levels the effective model lists in capabilities.effortLevels. Omit or null to use the global agent value."
                 },
                 "systemPromptAppend": {
                     "type": "string",
@@ -3705,11 +4866,15 @@
                 "base",
                 "disabledSkills",
                 "disabledTools",
+                "filterPolicies",
                 "guardrailPreset",
+                "longContext",
                 "maxTokens",
+                "mcpServers",
                 "modelId",
                 "organisation",
                 "overlay",
+                "reasoningEffort",
                 "systemPromptAppend",
                 "temperature",
                 "version"
@@ -3754,13 +4919,31 @@
                     },
                     "description": "Tool names to remove"
                 },
+                "filterPolicies": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Filter policy IDs applied to this agent's requests for this organisation, with any organisation-wide mandatory policies"
+                },
                 "guardrailPreset": {
                     "type": "string",
                     "description": "Guardrail preset"
                 },
+                "longContext": {
+                    "type": "boolean",
+                    "description": "Force the 1M context window on (true) or off (false) for this organisation. Omit or null to use the platform default."
+                },
                 "maxTokens": {
                     "type": "integer",
                     "description": "Override max tokens"
+                },
+                "mcpServers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/AiAgentOverlayMcpServer:AiAgentOverlayMcpServer"
+                    },
+                    "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. The overlay PUT replaces the whole overlay: omit the field or send an empty array to remove every attachment."
                 },
                 "modelId": {
                     "type": "string",
@@ -3769,6 +4952,10 @@
                 "organisation": {
                     "type": "string",
                     "description": "The organisation ID"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Override the reasoning effort. Must be one of the levels the effective model lists in capabilities.effortLevels. Omit or null to use the global agent value."
                 },
                 "systemPromptAppend": {
                     "type": "string",
@@ -3829,13 +5016,31 @@
                         },
                         "description": "Tool names to remove"
                     },
+                    "filterPolicies": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Filter policy IDs applied to this agent's requests for this organisation, with any organisation-wide mandatory policies"
+                    },
                     "guardrailPreset": {
                         "type": "string",
                         "description": "Guardrail preset"
                     },
+                    "longContext": {
+                        "type": "boolean",
+                        "description": "Force the 1M context window on (true) or off (false) for this organisation. Omit or null to use the platform default."
+                    },
                     "maxTokens": {
                         "type": "integer",
                         "description": "Override max tokens"
+                    },
+                    "mcpServers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/types/quant:index/AiAgentOverlayMcpServer:AiAgentOverlayMcpServer"
+                        },
+                        "description": "Registered MCP servers to attach. The agent gets the tools of each server in dashboard chat and in QuantCode. The overlay PUT replaces the whole overlay: omit the field or send an empty array to remove every attachment."
                     },
                     "modelId": {
                         "type": "string",
@@ -3848,6 +5053,10 @@
                     "overlay": {
                         "$ref": "#/types/quant:index/AiAgentOverlayOverlay:AiAgentOverlayOverlay"
                     },
+                    "reasoningEffort": {
+                        "type": "string",
+                        "description": "Override the reasoning effort. Must be one of the levels the effective model lists in capabilities.effortLevels. Omit or null to use the global agent value."
+                    },
                     "systemPromptAppend": {
                         "type": "string",
                         "description": "Text appended to base system prompt"
@@ -3859,6 +5068,149 @@
                     "version": {
                         "type": "integer",
                         "description": "Current version for optimistic concurrency"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "quant:index:AiAutoMode": {
+            "properties": {
+                "autonomousDefault": {
+                    "type": "boolean",
+                    "description": "Whether autonomous runs use auto mode by default."
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "description": "Whether auto mode is on for the organisation."
+                },
+                "enforcement": {
+                    "type": "string",
+                    "description": "Auto-mode enforcement: default or required. QuantGov accepts required only."
+                },
+                "group": {
+                    "$ref": "#/types/quant:index/AiAutoModeGroup:AiAutoModeGroup",
+                    "description": "The model group. roles lists the models of each role (fast, standard, deep), in order of preference, up to 5 each."
+                },
+                "maxParallelTasks": {
+                    "type": "integer",
+                    "description": "Maximum parallel tasks, 1 to 16. If never set, it is not sent and the platform default applies. If removed from the configuration, the last value is kept."
+                },
+                "orchestratorModel": {
+                    "type": "string",
+                    "description": "The orchestrator model ID. Required when enabled is true. If removed from the configuration, the last value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name (the import ID). Defaults to the provider organisation. A change replaces the resource."
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "description": "When the setting was last saved."
+                },
+                "updatedBy": {
+                    "type": "string",
+                    "description": "Who last saved the setting."
+                },
+                "watcherIntervalMinutes": {
+                    "type": "integer",
+                    "description": "Minutes between watcher checks, 0 to 60."
+                }
+            },
+            "required": [
+                "autonomousDefault",
+                "enabled",
+                "enforcement",
+                "group",
+                "maxParallelTasks",
+                "orchestratorModel",
+                "organisation",
+                "updatedAt",
+                "updatedBy",
+                "watcherIntervalMinutes"
+            ],
+            "inputProperties": {
+                "autonomousDefault": {
+                    "type": "boolean",
+                    "description": "Whether autonomous runs use auto mode by default."
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "description": "Whether auto mode is on for the organisation."
+                },
+                "enforcement": {
+                    "type": "string",
+                    "description": "Auto-mode enforcement: default or required. QuantGov accepts required only."
+                },
+                "group": {
+                    "$ref": "#/types/quant:index/AiAutoModeGroup:AiAutoModeGroup",
+                    "description": "The model group. roles lists the models of each role (fast, standard, deep), in order of preference, up to 5 each."
+                },
+                "maxParallelTasks": {
+                    "type": "integer",
+                    "description": "Maximum parallel tasks, 1 to 16. If never set, it is not sent and the platform default applies. If removed from the configuration, the last value is kept."
+                },
+                "orchestratorModel": {
+                    "type": "string",
+                    "description": "The orchestrator model ID. Required when enabled is true. If removed from the configuration, the last value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name (the import ID). Defaults to the provider organisation. A change replaces the resource."
+                },
+                "watcherIntervalMinutes": {
+                    "type": "integer",
+                    "description": "Minutes between watcher checks, 0 to 60."
+                }
+            },
+            "requiredInputs": [
+                "autonomousDefault",
+                "enabled",
+                "enforcement",
+                "group",
+                "watcherIntervalMinutes"
+            ],
+            "stateInputs": {
+                "description": "Input properties used for looking up and filtering AiAutoMode resources.\n",
+                "properties": {
+                    "autonomousDefault": {
+                        "type": "boolean",
+                        "description": "Whether autonomous runs use auto mode by default."
+                    },
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "Whether auto mode is on for the organisation."
+                    },
+                    "enforcement": {
+                        "type": "string",
+                        "description": "Auto-mode enforcement: default or required. QuantGov accepts required only."
+                    },
+                    "group": {
+                        "$ref": "#/types/quant:index/AiAutoModeGroup:AiAutoModeGroup",
+                        "description": "The model group. roles lists the models of each role (fast, standard, deep), in order of preference, up to 5 each."
+                    },
+                    "maxParallelTasks": {
+                        "type": "integer",
+                        "description": "Maximum parallel tasks, 1 to 16. If never set, it is not sent and the platform default applies. If removed from the configuration, the last value is kept."
+                    },
+                    "orchestratorModel": {
+                        "type": "string",
+                        "description": "The orchestrator model ID. Required when enabled is true. If removed from the configuration, the last value is kept."
+                    },
+                    "organisation": {
+                        "type": "string",
+                        "description": "The organisation machine name (the import ID). Defaults to the provider organisation. A change replaces the resource."
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "description": "When the setting was last saved."
+                    },
+                    "updatedBy": {
+                        "type": "string",
+                        "description": "Who last saved the setting."
+                    },
+                    "watcherIntervalMinutes": {
+                        "type": "integer",
+                        "description": "Minutes between watcher checks, 0 to 60."
                     }
                 },
                 "type": "object"
@@ -4682,7 +6034,7 @@
                 },
                 "database": {
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                    "description": "Optional database configuration"
+                    "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                 },
                 "deploymentInformations": {
                     "type": "array",
@@ -4784,7 +6136,7 @@
                 },
                 "database": {
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                    "description": "Optional database configuration"
+                    "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                 },
                 "environments": {
                     "type": "array",
@@ -4844,7 +6196,7 @@
                     },
                     "database": {
                         "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                        "description": "Optional database configuration"
+                        "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                     },
                     "deploymentInformations": {
                         "type": "array",
@@ -4909,6 +6261,149 @@
                     "status": {
                         "type": "string",
                         "description": "Application status"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "quant:index:ApplicationDatabase": {
+            "properties": {
+                "application": {
+                    "type": "string",
+                    "description": "The application name. A change replaces the resource."
+                },
+                "applyImmediately": {
+                    "type": "boolean",
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
+                },
+                "instanceClass": {
+                    "type": "string",
+                    "description": "RDS instance only. The instance class. If not set, the current class is kept."
+                },
+                "instanceId": {
+                    "type": "string",
+                    "description": "The active database instance. It changes when a new database is promoted."
+                },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5."
+                },
+                "minAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
+                },
+                "multiAz": {
+                    "type": "boolean",
+                    "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                },
+                "secondsUntilAutoPause": {
+                    "type": "integer",
+                    "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                },
+                "storageGb": {
+                    "type": "integer",
+                    "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                }
+            },
+            "required": [
+                "application",
+                "applyImmediately",
+                "instanceClass",
+                "instanceId",
+                "maxAcu",
+                "minAcu",
+                "multiAz",
+                "organisation",
+                "secondsUntilAutoPause",
+                "storageGb"
+            ],
+            "inputProperties": {
+                "application": {
+                    "type": "string",
+                    "description": "The application name. A change replaces the resource."
+                },
+                "applyImmediately": {
+                    "type": "boolean",
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
+                },
+                "instanceClass": {
+                    "type": "string",
+                    "description": "RDS instance only. The instance class. If not set, the current class is kept."
+                },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5."
+                },
+                "minAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
+                },
+                "multiAz": {
+                    "type": "boolean",
+                    "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                },
+                "organisation": {
+                    "type": "string",
+                    "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                },
+                "secondsUntilAutoPause": {
+                    "type": "integer",
+                    "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                },
+                "storageGb": {
+                    "type": "integer",
+                    "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                }
+            },
+            "requiredInputs": [
+                "application"
+            ],
+            "stateInputs": {
+                "description": "Input properties used for looking up and filtering ApplicationDatabase resources.\n",
+                "properties": {
+                    "application": {
+                        "type": "string",
+                        "description": "The application name. A change replaces the resource."
+                    },
+                    "applyImmediately": {
+                        "type": "boolean",
+                        "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
+                    },
+                    "instanceClass": {
+                        "type": "string",
+                        "description": "RDS instance only. The instance class. If not set, the current class is kept."
+                    },
+                    "instanceId": {
+                        "type": "string",
+                        "description": "The active database instance. It changes when a new database is promoted."
+                    },
+                    "maxAcu": {
+                        "type": "number",
+                        "description": "aurora-serverless only. Steps of 0.5."
+                    },
+                    "minAcu": {
+                        "type": "number",
+                        "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
+                    },
+                    "multiAz": {
+                        "type": "boolean",
+                        "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                    },
+                    "organisation": {
+                        "type": "string",
+                        "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
+                    },
+                    "secondsUntilAutoPause": {
+                        "type": "integer",
+                        "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                    },
+                    "storageGb": {
+                        "type": "integer",
+                        "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
                     }
                 },
                 "type": "object"
@@ -5587,6 +7082,10 @@
                         "type": "string"
                     }
                 },
+                "consecutiveFailures": {
+                    "type": "integer",
+                    "description": "Failed runs (FAILED or FAILED_TO_START) from the newest run back to the first run that did not fail, counted over the latest 10 runs. 0 when the newest run did not fail. Sent by the cron list."
+                },
                 "cron": {
                     "type": "string",
                     "description": "The cron job ID"
@@ -5600,6 +7099,10 @@
                 },
                 "isEnabled": {
                     "type": "boolean"
+                },
+                "lastRun": {
+                    "$ref": "#/types/quant:index/CronJobLastRun:CronJobLastRun",
+                    "description": "Summary of the newest run of a cron job."
                 },
                 "name": {
                     "type": "string"
@@ -5618,10 +7121,12 @@
             "required": [
                 "application",
                 "commands",
+                "consecutiveFailures",
                 "cron",
                 "description",
                 "environment",
                 "isEnabled",
+                "lastRun",
                 "name",
                 "organisation",
                 "scheduleExpression",
@@ -5683,6 +7188,10 @@
                             "type": "string"
                         }
                     },
+                    "consecutiveFailures": {
+                        "type": "integer",
+                        "description": "Failed runs (FAILED or FAILED_TO_START) from the newest run back to the first run that did not fail, counted over the latest 10 runs. 0 when the newest run did not fail. Sent by the cron list."
+                    },
                     "cron": {
                         "type": "string",
                         "description": "The cron job ID"
@@ -5696,6 +7205,10 @@
                     },
                     "isEnabled": {
                         "type": "boolean"
+                    },
+                    "lastRun": {
+                        "$ref": "#/types/quant:index/CronJobLastRun:CronJobLastRun",
+                        "description": "Summary of the newest run of a cron job."
                     },
                     "name": {
                         "type": "string"
@@ -5843,6 +7356,10 @@
                         "$ref": "#/types/quant:index/EnvironmentCron:EnvironmentCron"
                     },
                     "description": "Scheduled cron jobs"
+                },
+                "database": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                    "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
                 },
                 "deploymentFailureReason": {
                     "type": "string",
@@ -5997,6 +7514,10 @@
                 "composeDefinition": {
                     "$ref": "#/types/quant:index/EnvironmentComposeDefinition:EnvironmentComposeDefinition"
                 },
+                "database": {
+                    "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                    "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
+                },
                 "envName": {
                     "type": "string",
                     "description": "Environment name (e.g., 'staging', 'development')"
@@ -6079,6 +7600,10 @@
                             "$ref": "#/types/quant:index/EnvironmentCron:EnvironmentCron"
                         },
                         "description": "Scheduled cron jobs"
+                    },
+                    "database": {
+                        "$ref": "#/types/quant:index/EnvironmentDatabase:EnvironmentDatabase",
+                        "description": "Optional database settings for the new environment Used only when the environment is created: a later change is stored in the state and does nothing."
                     },
                     "deploymentFailureReason": {
                         "type": "string",
@@ -7250,6 +8775,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -7299,7 +8828,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -7450,6 +8979,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -7499,7 +9032,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -7637,6 +9170,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleAuthSchedule:RuleAuthSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -7686,7 +9223,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -7816,6 +9353,10 @@
                     "type": "integer",
                     "description": "Verification TTL in seconds"
                 },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                },
                 "rule": {
                     "type": "string",
                     "description": "Rule identifier"
@@ -7823,6 +9364,10 @@
                 "ruleId": {
                     "type": "string",
                     "description": "Rule ID"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -7873,7 +9418,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -7901,6 +9446,7 @@
                 "robotChallengeChallengeTtl",
                 "robotChallengeType",
                 "robotChallengeVerificationTtl",
+                "robotChallengeVerifiedBots",
                 "rule",
                 "ruleId",
                 "trafficSource",
@@ -8025,9 +9571,17 @@
                     "type": "integer",
                     "description": "Verification TTL in seconds"
                 },
+                "robotChallengeVerifiedBots": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                    "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                },
                 "rule": {
                     "type": "string",
                     "description": "Rule identifier"
+                },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                 },
                 "trafficSource": {
                     "type": "string",
@@ -8078,7 +9632,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -8211,6 +9765,10 @@
                         "type": "integer",
                         "description": "Verification TTL in seconds"
                     },
+                    "robotChallengeVerifiedBots": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeRobotChallengeVerifiedBots:RuleBotChallengeRobotChallengeVerifiedBots",
+                        "description": "What a verified bot of each category gets on this rule: allow (skip the challenge), challenge (as any visitor) or block (403). An omitted category is allow. On PATCH, only the supplied categories change. Applies only to bots Quant verifies; AI training crawlers are never verified and are always challenged."
+                    },
                     "rule": {
                         "type": "string",
                         "description": "Rule identifier"
@@ -8218,6 +9776,10 @@
                     "ruleId": {
                         "type": "string",
                         "description": "Rule ID"
+                    },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleBotChallengeSchedule:RuleBotChallengeSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
                     },
                     "trafficSource": {
                         "type": "string",
@@ -8268,7 +9830,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -8398,6 +9960,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8447,7 +10013,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -8593,6 +10159,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8642,7 +10212,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -8775,6 +10345,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleContentFilterSchedule:RuleContentFilterSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -8824,7 +10398,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -8962,6 +10536,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "statusCode": {
                     "type": "integer",
                     "description": "Legacy field for status code (deprecated)"
@@ -9015,7 +10593,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -9172,6 +10750,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "statusCode": {
                     "type": "integer",
                     "description": "Legacy field for status code (deprecated)"
@@ -9225,7 +10807,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -9366,6 +10948,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleCustomResponseSchedule:RuleCustomResponseSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "statusCode": {
                         "type": "integer",
                         "description": "Legacy field for status code (deprecated)"
@@ -9419,7 +11005,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -9549,6 +11135,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -9598,7 +11188,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -9744,6 +11334,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -9793,7 +11387,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -9926,6 +11520,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleFunctionSchedule:RuleFunctionSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -9975,7 +11573,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -10108,6 +11706,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -10157,7 +11759,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -10306,6 +11908,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -10355,7 +11961,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -10491,6 +12097,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleHeadersSchedule:RuleHeadersSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -10540,7 +12150,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -10655,11 +12265,15 @@
                     "items": {
                         "type": "string"
                     },
-                    "description": "Origin status codes that trigger failover"
+                    "description": "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With\u003cspan pulumi-lang-nodejs=\" failoverMode \" pulumi-lang-dotnet=\" FailoverMode \" pulumi-lang-go=\" failoverMode \" pulumi-lang-python=\" failover_mode \" pulumi-lang-yaml=\" failoverMode \" pulumi-lang-java=\" failoverMode \" pulumi-lang-hcl=\" failover_mode \"\u003e failoverMode \u003c/span\u003etrue, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422. A PATCH replaces the list."
                 },
                 "failoverOriginTtfb": {
                     "type": "string",
                     "description": "Failover TTFB threshold in milliseconds"
+                },
+                "failoverThreshold": {
+                    "type": "integer",
+                    "description": "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3)."
                 },
                 "host": {
                     "type": "string",
@@ -10755,6 +12369,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticErrorPage": {
                     "type": "string",
                     "description": "On/off switch, not page content. Send a string: any non-empty string (for example the text true) turns it on; an empty string or null turns it off. Write the text true to enable and an empty string to disable; do not send the text false, because any non-empty string counts as on. A JSON boolean is rejected on write. A boolean stored by the dashboard reads back as the string true, or an empty string when off. When on, an origin response whose status is in\u003cspan pulumi-lang-nodejs=\" staticErrorPageStatusCodes \" pulumi-lang-dotnet=\" StaticErrorPageStatusCodes \" pulumi-lang-go=\" staticErrorPageStatusCodes \" pulumi-lang-python=\" static_error_page_status_codes \" pulumi-lang-yaml=\" staticErrorPageStatusCodes \" pulumi-lang-java=\" staticErrorPageStatusCodes \" pulumi-lang-hcl=\" static_error_page_status_codes \"\u003e staticErrorPageStatusCodes \u003c/span\u003eis replaced by the project's published /_quant\u003cstatus\u003e page (for example /_quant503)."
@@ -10827,7 +12445,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -10855,6 +12473,7 @@
                 "failoverMode",
                 "failoverOriginStatusCodes",
                 "failoverOriginTtfb",
+                "failoverThreshold",
                 "host",
                 "injectHeaders",
                 "ip",
@@ -10990,11 +12609,15 @@
                     "items": {
                         "type": "string"
                     },
-                    "description": "Origin status codes that trigger failover"
+                    "description": "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With\u003cspan pulumi-lang-nodejs=\" failoverMode \" pulumi-lang-dotnet=\" FailoverMode \" pulumi-lang-go=\" failoverMode \" pulumi-lang-python=\" failover_mode \" pulumi-lang-yaml=\" failoverMode \" pulumi-lang-java=\" failoverMode \" pulumi-lang-hcl=\" failover_mode \"\u003e failoverMode \u003c/span\u003etrue, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422. A PATCH replaces the list."
                 },
                 "failoverOriginTtfb": {
                     "type": "string",
                     "description": "Failover TTFB threshold in milliseconds"
+                },
+                "failoverThreshold": {
+                    "type": "integer",
+                    "description": "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3)."
                 },
                 "host": {
                     "type": "string",
@@ -11082,6 +12705,10 @@
                 "rule": {
                     "type": "string"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticErrorPage": {
                     "type": "string",
                     "description": "On/off switch, not page content. Send a string: any non-empty string (for example the text true) turns it on; an empty string or null turns it off. Write the text true to enable and an empty string to disable; do not send the text false, because any non-empty string counts as on. A JSON boolean is rejected on write. A boolean stored by the dashboard reads back as the string true, or an empty string when off. When on, an origin response whose status is in\u003cspan pulumi-lang-nodejs=\" staticErrorPageStatusCodes \" pulumi-lang-dotnet=\" StaticErrorPageStatusCodes \" pulumi-lang-go=\" staticErrorPageStatusCodes \" pulumi-lang-python=\" static_error_page_status_codes \" pulumi-lang-yaml=\" staticErrorPageStatusCodes \" pulumi-lang-java=\" staticErrorPageStatusCodes \" pulumi-lang-hcl=\" static_error_page_status_codes \"\u003e staticErrorPageStatusCodes \u003c/span\u003eis replaced by the project's published /_quant\u003cstatus\u003e page (for example /_quant503)."
@@ -11154,7 +12781,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -11272,11 +12899,15 @@
                         "items": {
                             "type": "string"
                         },
-                        "description": "Origin status codes that trigger failover"
+                        "description": "Origin statuses that do not trigger failover. Any other origin status switches the rule to the static copy. With\u003cspan pulumi-lang-nodejs=\" failoverMode \" pulumi-lang-dotnet=\" FailoverMode \" pulumi-lang-go=\" failoverMode \" pulumi-lang-python=\" failover_mode \" pulumi-lang-yaml=\" failoverMode \" pulumi-lang-java=\" failoverMode \" pulumi-lang-hcl=\" failover_mode \"\u003e failoverMode \u003c/span\u003etrue, a list left out gets the default 200, 301, 302, 304, 404, and an empty list is refused with 422. A PATCH replaces the list."
                     },
                     "failoverOriginTtfb": {
                         "type": "string",
                         "description": "Failover TTFB threshold in milliseconds"
+                    },
+                    "failoverThreshold": {
+                        "type": "integer",
+                        "description": "Failures (a status outside failover_origin_status_codes, a connection error or no first byte inside failover_origin_ttfb) within 10 seconds before failover starts. Null or 0 uses the default (3)."
                     },
                     "host": {
                         "type": "string",
@@ -11372,6 +13003,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleProxySchedule:RuleProxySchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "staticErrorPage": {
                         "type": "string",
                         "description": "On/off switch, not page content. Send a string: any non-empty string (for example the text true) turns it on; an empty string or null turns it off. Write the text true to enable and an empty string to disable; do not send the text false, because any non-empty string counts as on. A JSON boolean is rejected on write. A boolean stored by the dashboard reads back as the string true, or an empty string when off. When on, an origin response whose status is in\u003cspan pulumi-lang-nodejs=\" staticErrorPageStatusCodes \" pulumi-lang-dotnet=\" StaticErrorPageStatusCodes \" pulumi-lang-go=\" staticErrorPageStatusCodes \" pulumi-lang-python=\" static_error_page_status_codes \" pulumi-lang-yaml=\" staticErrorPageStatusCodes \" pulumi-lang-java=\" staticErrorPageStatusCodes \" pulumi-lang-hcl=\" static_error_page_status_codes \"\u003e staticErrorPageStatusCodes \u003c/span\u003eis replaced by the project's published /_quant\u003cstatus\u003e page (for example /_quant503)."
@@ -11444,7 +13079,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -11575,6 +13210,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -11624,7 +13263,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -11772,6 +13411,10 @@
                 "rule": {
                     "type": "string"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "trafficSource": {
                     "type": "string",
                     "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -11821,7 +13464,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -11955,6 +13598,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleRedirectSchedule:RuleRedirectSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "trafficSource": {
                         "type": "string",
                         "description": "Traffic source filter type (traffic_source_is, traffic_source_is_not, any). Invalid values return 422."
@@ -12004,7 +13651,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -12130,6 +13777,10 @@
                     "type": "string",
                     "description": "Rule ID"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticFilePath": {
                     "type": "string",
                     "description": "Path to the static file to serve"
@@ -12183,7 +13834,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "required": [
@@ -12325,6 +13976,10 @@
                     "type": "string",
                     "description": "Rule identifier"
                 },
+                "schedule": {
+                    "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                    "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                },
                 "staticFilePath": {
                     "type": "string",
                     "description": "Path to the static file to serve"
@@ -12378,7 +14033,7 @@
                 },
                 "weight": {
                     "type": "integer",
-                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                    "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                 }
             },
             "requiredInputs": [
@@ -12507,6 +14162,10 @@
                         "type": "string",
                         "description": "Rule ID"
                     },
+                    "schedule": {
+                        "$ref": "#/types/quant:index/RuleServeStaticSchedule:RuleServeStaticSchedule",
+                        "description": "Weekly windows and one-off ranges in local wall time for one IANA time zone. Start is inclusive, end is exclusive. A weekly window whose end is not later than its start crosses midnight. With no windows the rule always applies."
+                    },
                     "staticFilePath": {
                         "type": "string",
                         "description": "Path to the static file to serve"
@@ -12560,7 +14219,7 @@
                     },
                     "weight": {
                         "type": "integer",
-                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last."
+                        "description": "Rule order. Must be 0 or greater; lower weights are processed first. If omitted on create, the rule is placed last. A reorder in the Quant dashboard changes this rule's weight; if \u003cspan pulumi-lang-nodejs=\"`weight`\" pulumi-lang-dotnet=\"`Weight`\" pulumi-lang-go=\"`weight`\" pulumi-lang-python=\"`weight`\" pulumi-lang-yaml=\"`weight`\" pulumi-lang-java=\"`weight`\" pulumi-lang-hcl=\"`weight`\"\u003e`weight`\u003c/span\u003e is set in configuration, the next plan shows the difference and apply restores the configured order."
                     }
                 },
                 "type": "object"
@@ -12678,6 +14337,10 @@
                     "type": "string",
                     "description": "The organisation ID"
                 },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
+                },
                 "sessionTtlDays": {
                     "type": "integer",
                     "description": "Session TTL in days"
@@ -12717,6 +14380,7 @@
                 "modelId",
                 "name",
                 "organisation",
+                "reasoningEffort",
                 "sessionTtlDays",
                 "setupType",
                 "systemPrompt",
@@ -12829,6 +14493,10 @@
                 "organisation": {
                     "type": "string",
                     "description": "The organisation ID"
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
                 },
                 "sessionTtlDays": {
                     "type": "integer",
@@ -12964,6 +14632,10 @@
                     "organisation": {
                         "type": "string",
                         "description": "The organisation ID"
+                    },
+                    "reasoningEffort": {
+                        "type": "string",
+                        "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
                     },
                     "sessionTtlDays": {
                         "type": "integer",

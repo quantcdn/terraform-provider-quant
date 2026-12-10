@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"math/big"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -88,14 +89,16 @@ func autoMap[T any](
 
 // databaseRead maps SDK ApplicationDatabase → TF DatabaseValue.
 type databaseRead struct {
-	Engine                *string `tfsdk:"engine"`
-	InstanceClass         *string `tfsdk:"instance_class"`
-	StorageGb             *int64  `tfsdk:"storage_gb"`
-	MultiAz               *bool   `tfsdk:"multi_az"`
-	RdsInstanceIdentifier *string `tfsdk:"rds_instance_identifier"`
-	RdsInstanceEndpoint   *string `tfsdk:"rds_instance_endpoint"`
-	RdsInstanceEngine     *string `tfsdk:"rds_instance_engine"`
-	RdsInstanceStatus     *string `tfsdk:"rds_instance_status"`
+	Class                 *string    `tfsdk:"class"`
+	MaxAcu                *big.Float `tfsdk:"max_acu"`
+	Engine                *string    `tfsdk:"engine"`
+	InstanceClass         *string    `tfsdk:"instance_class"`
+	StorageGb             *int64     `tfsdk:"storage_gb"`
+	MultiAz               *bool      `tfsdk:"multi_az"`
+	RdsInstanceIdentifier *string    `tfsdk:"rds_instance_identifier"`
+	RdsInstanceEndpoint   *string    `tfsdk:"rds_instance_endpoint"`
+	RdsInstanceEngine     *string    `tfsdk:"rds_instance_engine"`
+	RdsInstanceStatus     *string    `tfsdk:"rds_instance_status"`
 }
 
 // filesystemRead maps SDK ApplicationFilesystem → TF FilesystemValue.
@@ -154,6 +157,12 @@ type originProtectionConfigRead struct {
 	RedirectHost *string    `tfsdk:"redirect_host"`
 }
 
+// loadBalancerHealthCheckRead maps SDK ContainerLoadBalancerHealthCheck → nested object.
+type loadBalancerHealthCheckRead struct {
+	Path            *string `tfsdk:"path"`
+	IntervalSeconds *int64  `tfsdk:"interval_seconds"`
+}
+
 // containerEnvRead maps SDK ContainerEnvironmentInner → TF EnvironmentValue.
 type containerEnvRead struct {
 	Name  *string `tfsdk:"name"`
@@ -181,25 +190,26 @@ type containerMountPointRead struct {
 
 // containerRead maps SDK Container → TF ContainersValue.
 type containerRead struct {
-	Command                types.List   `tfsdk:"command"`
-	Cpu                    *int64       `tfsdk:"cpu"`
-	DependsOn              types.List   `tfsdk:"depends_on"`
-	EntryPoint             types.List   `tfsdk:"entry_point"`
-	Environment            types.List   `tfsdk:"environment"`
-	Essential              *bool        `tfsdk:"essential"`
-	ExposedPorts           types.List   `tfsdk:"exposed_ports"`
-	HealthCheck            types.Object `tfsdk:"health_check"`
-	ImageReference         types.Object `tfsdk:"image_reference"`
-	Memory                 *int64       `tfsdk:"memory"`
-	MemoryReservation      *int64       `tfsdk:"memory_reservation"`
-	MountPoints            types.List   `tfsdk:"mount_points"`
-	Name                   string       `tfsdk:"name"`
-	OriginProtection       *bool        `tfsdk:"origin_protection"`
-	OriginProtectionConfig types.Object `tfsdk:"origin_protection_config"`
-	ReadonlyRootFilesystem *bool        `tfsdk:"readonly_root_filesystem"`
-	Secrets                types.List   `tfsdk:"secrets"`
-	User                   *string      `tfsdk:"user"`
-	WorkingDirectory       *string      `tfsdk:"working_directory"`
+	Command                 types.List   `tfsdk:"command"`
+	Cpu                     *int64       `tfsdk:"cpu"`
+	DependsOn               types.List   `tfsdk:"depends_on"`
+	EntryPoint              types.List   `tfsdk:"entry_point"`
+	Environment             types.List   `tfsdk:"environment"`
+	Essential               *bool        `tfsdk:"essential"`
+	ExposedPorts            types.List   `tfsdk:"exposed_ports"`
+	HealthCheck             types.Object `tfsdk:"health_check"`
+	ImageReference          types.Object `tfsdk:"image_reference"`
+	Memory                  *int64       `tfsdk:"memory"`
+	MemoryReservation       *int64       `tfsdk:"memory_reservation"`
+	MountPoints             types.List   `tfsdk:"mount_points"`
+	Name                    string       `tfsdk:"name"`
+	OriginProtection        *bool        `tfsdk:"origin_protection"`
+	OriginProtectionConfig  types.Object `tfsdk:"origin_protection_config"`
+	LoadBalancerHealthCheck types.Object `tfsdk:"load_balancer_health_check"`
+	ReadonlyRootFilesystem  *bool        `tfsdk:"readonly_root_filesystem"`
+	Secrets                 types.List   `tfsdk:"secrets"`
+	User                    *string      `tfsdk:"user"`
+	WorkingDirectory        *string      `tfsdk:"working_directory"`
 }
 
 // composeRead maps SDK Compose → TF ComposeDefinitionValue.
@@ -229,12 +239,14 @@ type volumeRead struct {
 
 // cronRead maps SDK Cron → TF CronValue.
 type cronRead struct {
-	Command             types.List `tfsdk:"command"`
-	Description         *string    `tfsdk:"description"`
-	IsEnabled           *bool      `tfsdk:"is_enabled"`
-	Name                *string    `tfsdk:"name"`
-	ScheduleExpression  *string    `tfsdk:"schedule_expression"`
-	TargetContainerName *string    `tfsdk:"target_container_name"`
+	Command             types.List   `tfsdk:"command"`
+	Description         *string      `tfsdk:"description"`
+	IsEnabled           *bool        `tfsdk:"is_enabled"`
+	Name                *string      `tfsdk:"name"`
+	ScheduleExpression  *string      `tfsdk:"schedule_expression"`
+	TargetContainerName *string      `tfsdk:"target_container_name"`
+	ConsecutiveFailures types.Int64  `tfsdk:"consecutive_failures"`
+	LastRun             types.Object `tfsdk:"last_run"`
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +309,19 @@ func buildOriginProtectionConfigObject(ctx context.Context, c *quantadmingo.Cont
 	})
 	diags.Append(d...)
 	return obj, diags
+}
+
+// buildLoadBalancerHealthCheckObject builds a types.Object for ContainerLoadBalancerHealthCheck, or null when the
+// container uses the platform default.
+func buildLoadBalancerHealthCheckObject(ctx context.Context, c *quantadmingo.Container, attrTypes map[string]attr.Type) (basetypes.ObjectValue, diag.Diagnostics) {
+	lb, ok := c.GetLoadBalancerHealthCheckOk()
+	if !ok || lb == nil {
+		return types.ObjectNull(attrTypes), nil
+	}
+	return types.ObjectValueFrom(ctx, attrTypes, loadBalancerHealthCheckRead{
+		Path:            ptrStr(lb.GetPathOk()),
+		IntervalSeconds: ptrInt32AsInt64(lb.GetIntervalSecondsOk()),
+	})
 }
 
 // buildSpotConfigObject builds a types.Object for SpotConfiguration.
@@ -457,6 +482,10 @@ func buildAppContainerValue(ctx context.Context, c *quantadmingo.Container) (res
 	opcObj, d := buildOriginProtectionConfigObject(ctx, c, opcAttrTypes)
 	diags.Append(d...)
 
+	lbhcAttrTypes := resource_application.LoadBalancerHealthCheckValue{}.AttributeTypes(ctx)
+	lbhcObj, d := buildLoadBalancerHealthCheckObject(ctx, c, lbhcAttrTypes)
+	diags.Append(d...)
+
 	// Primitive lists
 	exposedPorts, d := buildExposedPortsList(ctx, c)
 	diags.Append(d...)
@@ -531,25 +560,26 @@ func buildAppContainerValue(ctx context.Context, c *quantadmingo.Container) (res
 	result, d := autoMap(ctx,
 		resource_application.ContainersValue{}.AttributeTypes(ctx),
 		containerRead{
-			Command:                commandList,
-			Cpu:                    ptrInt32AsInt64(c.GetCpuOk()),
-			DependsOn:              depsList,
-			EntryPoint:             entryPointList,
-			Environment:            envList,
-			Essential:              ptrBool(c.GetEssentialOk()),
-			ExposedPorts:           exposedPorts,
-			HealthCheck:            hcObj,
-			ImageReference:         irObj,
-			Memory:                 ptrInt32AsInt64(c.GetMemoryOk()),
-			MemoryReservation:      ptrInt32AsInt64(c.GetMemoryReservationOk()),
-			MountPoints:            mpList,
-			Name:                   c.GetName(),
-			OriginProtection:       ptrBool(c.GetOriginProtectionOk()),
-			OriginProtectionConfig: opcObj,
-			ReadonlyRootFilesystem: ptrBool(c.GetReadonlyRootFilesystemOk()),
-			Secrets:                secretsList,
-			User:                   ptrStr(c.GetUserOk()),
-			WorkingDirectory:       ptrStr(c.GetWorkingDirectoryOk()),
+			Command:                 commandList,
+			Cpu:                     ptrInt32AsInt64(c.GetCpuOk()),
+			DependsOn:               depsList,
+			EntryPoint:              entryPointList,
+			Environment:             envList,
+			Essential:               ptrBool(c.GetEssentialOk()),
+			ExposedPorts:            exposedPorts,
+			HealthCheck:             hcObj,
+			ImageReference:          irObj,
+			Memory:                  ptrInt32AsInt64(c.GetMemoryOk()),
+			MemoryReservation:       ptrInt32AsInt64(c.GetMemoryReservationOk()),
+			MountPoints:             mpList,
+			Name:                    c.GetName(),
+			OriginProtection:        ptrBool(c.GetOriginProtectionOk()),
+			OriginProtectionConfig:  opcObj,
+			LoadBalancerHealthCheck: lbhcObj,
+			ReadonlyRootFilesystem:  ptrBool(c.GetReadonlyRootFilesystemOk()),
+			Secrets:                 secretsList,
+			User:                    ptrStr(c.GetUserOk()),
+			WorkingDirectory:        ptrStr(c.GetWorkingDirectoryOk()),
 		},
 		resource_application.NewContainersValue,
 	)
@@ -633,6 +663,10 @@ func buildEnvContainerValue(ctx context.Context, c *quantadmingo.Container) (res
 	opcObj, d := buildOriginProtectionConfigObject(ctx, c, opcAttrTypes)
 	diags.Append(d...)
 
+	lbhcAttrTypes := resource_environment.LoadBalancerHealthCheckValue{}.AttributeTypes(ctx)
+	lbhcObj, d := buildLoadBalancerHealthCheckObject(ctx, c, lbhcAttrTypes)
+	diags.Append(d...)
+
 	// Primitive lists
 	exposedPorts, d := buildExposedPortsList(ctx, c)
 	diags.Append(d...)
@@ -707,25 +741,26 @@ func buildEnvContainerValue(ctx context.Context, c *quantadmingo.Container) (res
 	result, d := autoMap(ctx,
 		resource_environment.ContainersValue{}.AttributeTypes(ctx),
 		containerRead{
-			Command:                commandList,
-			Cpu:                    ptrInt32AsInt64(c.GetCpuOk()),
-			DependsOn:              depsList,
-			EntryPoint:             entryPointList,
-			Environment:            envList,
-			Essential:              ptrBool(c.GetEssentialOk()),
-			ExposedPorts:           exposedPorts,
-			HealthCheck:            hcObj,
-			ImageReference:         irObj,
-			Memory:                 ptrInt32AsInt64(c.GetMemoryOk()),
-			MemoryReservation:      ptrInt32AsInt64(c.GetMemoryReservationOk()),
-			MountPoints:            mpList,
-			Name:                   c.GetName(),
-			OriginProtection:       ptrBool(c.GetOriginProtectionOk()),
-			OriginProtectionConfig: opcObj,
-			ReadonlyRootFilesystem: ptrBool(c.GetReadonlyRootFilesystemOk()),
-			Secrets:                secretsList,
-			User:                   ptrStr(c.GetUserOk()),
-			WorkingDirectory:       ptrStr(c.GetWorkingDirectoryOk()),
+			Command:                 commandList,
+			Cpu:                     ptrInt32AsInt64(c.GetCpuOk()),
+			DependsOn:               depsList,
+			EntryPoint:              entryPointList,
+			Environment:             envList,
+			Essential:               ptrBool(c.GetEssentialOk()),
+			ExposedPorts:            exposedPorts,
+			HealthCheck:             hcObj,
+			ImageReference:          irObj,
+			Memory:                  ptrInt32AsInt64(c.GetMemoryOk()),
+			MemoryReservation:       ptrInt32AsInt64(c.GetMemoryReservationOk()),
+			MountPoints:             mpList,
+			Name:                    c.GetName(),
+			OriginProtection:        ptrBool(c.GetOriginProtectionOk()),
+			OriginProtectionConfig:  opcObj,
+			LoadBalancerHealthCheck: lbhcObj,
+			ReadonlyRootFilesystem:  ptrBool(c.GetReadonlyRootFilesystemOk()),
+			Secrets:                 secretsList,
+			User:                    ptrStr(c.GetUserOk()),
+			WorkingDirectory:        ptrStr(c.GetWorkingDirectoryOk()),
 		},
 		resource_environment.NewContainersValue,
 	)
@@ -830,6 +865,9 @@ func buildEnvCronListFromSDK(ctx context.Context, crons []quantadmingo.Cron) (ba
 			diags.Append(d...)
 		}
 
+		lastRun, d := cronLastRunObject(resource_environment.LastRunValue{}.AttributeTypes(ctx), &c)
+		diags.Append(d...)
+
 		v, d := autoMap(ctx, attrTypes,
 			cronRead{
 				Command:             cmdList,
@@ -838,6 +876,8 @@ func buildEnvCronListFromSDK(ctx context.Context, crons []quantadmingo.Cron) (ba
 				Name:                ptrStr(c.GetNameOk()),
 				ScheduleExpression:  ptrStr(c.GetScheduleExpressionOk()),
 				TargetContainerName: ptrStr(c.GetTargetContainerNameOk()),
+				ConsecutiveFailures: cronConsecutiveFailures(&c),
+				LastRun:             lastRun,
 			},
 			resource_environment.NewCronValue,
 		)

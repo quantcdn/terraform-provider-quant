@@ -21,6 +21,17 @@ resources:
       modelId: anthropic.claude-3-5-sonnet-20241022-v2:0
       temperature: ${temperature}
       maxTokens: 4000
+      # Key order differs from the API answer on purpose: a refresh must show no change.
+      responseFormat:
+        fn::toJSON:
+          jsonSchema:
+            type: object
+            required:
+              - score
+            properties:
+              score:
+                type: number
+          type: json
 outputs:
   agentId: ${testAgent.agentId}
   agentName: ${testAgent.name}

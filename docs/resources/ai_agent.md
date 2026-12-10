@@ -33,6 +33,29 @@ resource "quant_ai_agent" "support" {
 }
 ```
 
+An agent for orchestration runs, with an item output schema:
+
+```hcl
+resource "quant_ai_agent" "classifier" {
+  name          = "Ticket classifier"
+  description   = "Scores each ticket in an orchestration run."
+  model_id      = "example-model-id"
+  system_prompt = "Classify the ticket and score its urgency."
+
+  response_format = jsonencode({
+    type = "json"
+    jsonSchema = {
+      type     = "object"
+      required = ["category", "urgency"]
+      properties = {
+        category = { type = "string" }
+        urgency  = { type = "number" }
+      }
+    }
+  })
+}
+```
+
 ## Argument Reference
 
 ### Required
@@ -50,11 +73,16 @@ resource "quant_ai_agent" "support" {
 * `assigned_skills` (List of String) - (Optional) Skill IDs to assign to this agent.
 * `created_by` (String) - (Optional) User identifier who created the agent.
 * `filter_policies` (List of String) - (Optional) Filter policy IDs to apply to this agent's inference requests.
+* `mcp_servers` (List of Object) - (Optional) Registered MCP servers to attach. The agent gets the tools of each attached server in dashboard chat, agent chat and QuantCode. Each object has:
+  * `server` (String) - (Required) The registered server name (lowercase letters, digits and hyphens).
+  * `tools` (List of String) - (Optional) Only these tools of the server. Omit for every tool the server allows. An empty list allows none.
 * `group` (String) - (Optional) Group label for the agent.
 * `guardrail_preset` (String) - (Optional) Guardrail preset name. Valid values: `official`, `official-sensitive`, `protected`.
 * `long_context` (Boolean) - (Optional) Enable 1M context window support.
 * `max_tokens` (Number) - (Optional) Maximum number of response tokens. Range: 1 to 200000.
 * `organisation` (String) - (Optional) The organisation ID.
+* `reasoning_effort` (String) - (Optional) Reasoning effort. Must be one of the levels the model lists in its capabilities.
+* `response_format` (String) - (Optional) The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = "json", jsonSchema = { ... } })`. With a format, each orchestration item gets a structured result and an `outcome`. The API rejects unknown keys and any `type` other than `"json"`. The plan fails if the value is not a JSON object. A value with other key order or spacing makes no diff. Remove the attribute to remove the format from the agent.
 * `temperature` (Number) - (Optional) Sampling temperature.
 
 ## Attribute Reference

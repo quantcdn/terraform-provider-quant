@@ -26,6 +26,7 @@ type ruleExtraConditions struct {
 	AsnIsNot, UaIsNot            *types.List
 	TrafficSourceIsNot           *types.List
 	CookieName                   *types.String
+	Schedule                     ruleScheduleField
 }
 
 // ruleExtraConditionsRequest is the part of every V2Rule*Request that sets
@@ -41,6 +42,7 @@ type ruleExtraConditionsRequest interface {
 	SetTrafficSourceIs([]string)
 	SetTrafficSourceIsNot([]string)
 	SetCookieName(string)
+	ruleScheduleRequest
 }
 
 // ruleExtraConditionsResponse is the part of every V2Rule* response that
@@ -57,6 +59,7 @@ type ruleExtraConditionsResponse interface {
 	GetTrafficSourceIs() []string
 	GetTrafficSourceIsNot() []string
 	GetOnlyWithCookie() string
+	ruleScheduleResponse
 }
 
 // buildRuleExtraConditions sends the known asn, ua, traffic_source and
@@ -73,6 +76,7 @@ func buildRuleExtraConditions(ctx context.Context, c ruleExtraConditions, req ru
 	if isKnown(*c.CookieName) {
 		req.SetCookieName(c.CookieName.ValueString())
 	}
+	diags.Append(buildRuleSchedule(ctx, c.Schedule, req)...)
 	return diags
 }
 
@@ -89,6 +93,7 @@ func setRuleExtraConditionsFromAPI(ctx context.Context, api ruleExtraConditionsR
 	diags.Append(setConditionalList(ctx, &ts, api.GetTrafficSourceIs(), api.GetTrafficSourceIsNot(),
 		c.TrafficSource, c.TrafficSourceIs, c.TrafficSourceIsNot)...)
 	*c.CookieName = cookieNameFromAPI(api.GetOnlyWithCookie(), *c.CookieName)
+	diags.Append(setRuleScheduleFromAPI(ctx, api, c.Schedule)...)
 	return diags
 }
 
@@ -112,6 +117,7 @@ func authExtraConditions(m *resource_rule_auth.RuleAuthModel) ruleExtraCondition
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_auth.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_auth.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -121,6 +127,7 @@ func botChallengeExtraConditions(m *resource_rule_bot_challenge.RuleBotChallenge
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_bot_challenge.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_bot_challenge.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -130,6 +137,7 @@ func contentFilterExtraConditions(m *resource_rule_content_filter.RuleContentFil
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_content_filter.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_content_filter.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -139,6 +147,7 @@ func customResponseExtraConditions(m *resource_rule_custom_response.RuleCustomRe
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_custom_response.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_custom_response.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -148,6 +157,7 @@ func functionExtraConditions(m *resource_rule_function.RuleFunctionModel) ruleEx
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_function.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_function.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -157,6 +167,7 @@ func headersExtraConditions(m *resource_rule_headers.RuleHeadersModel) ruleExtra
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_headers.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_headers.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -166,6 +177,7 @@ func proxyExtraConditions(m *resource_rule_proxy.RuleProxyModel) ruleExtraCondit
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_proxy.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_proxy.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -175,6 +187,7 @@ func redirectExtraConditions(m *resource_rule_redirect.RuleRedirectModel) ruleEx
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_redirect.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_redirect.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
 
@@ -184,5 +197,6 @@ func serveStaticExtraConditions(m *resource_rule_serve_static.RuleServeStaticMod
 		Ua: &m.Ua, UaIs: &m.UaIs, UaIsNot: &m.UaIsNot,
 		TrafficSource: &m.TrafficSource, TrafficSourceIs: &m.TrafficSourceIs, TrafficSourceIsNot: &m.TrafficSourceIsNot,
 		CookieName: &m.CookieName,
+		Schedule:   scheduleField(&m.Schedule, resource_rule_serve_static.ScheduleType{ObjectType: types.ObjectType{AttrTypes: resource_rule_serve_static.ScheduleValue{}.AttributeTypes(context.Background())}}),
 	}
 }
