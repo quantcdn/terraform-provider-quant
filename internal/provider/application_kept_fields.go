@@ -88,7 +88,7 @@ func (r *applicationResource) ModifyPlan(ctx context.Context, req resource.Modif
 	if req.Plan.Raw.IsNull() {
 		return
 	}
-	resp.Diagnostics.Append(validateDatabaseClass(ctx, req.Plan)...)
+	resp.Diagnostics.Append(validateDatabaseClass(ctx, req.Config)...)
 	if req.State.Raw.IsNull() {
 		return
 	}

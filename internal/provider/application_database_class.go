@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	quantadmingo "github.com/quantcdn/quant-admin-go/v4"
 
@@ -48,12 +49,41 @@ func createDatabaseRequest(v resource_application.DatabaseValue) (quantadmingo.C
 	return db, set
 }
 
-// validateDatabaseClass fails the plan when the database block sets fields of
-// the other class, or an unknown class. The API answers 400 for both.
-func validateDatabaseClass(ctx context.Context, plan tfsdk.Plan) diag.Diagnostics {
+// databaseDefaultedAttrs carry spec defaults in the generated schema. The
+// defaults of instance_class, storage_gb and multi_az belong to an RDS
+// instance, so with them every aurora-serverless block planned and sent RDS
+// sizes; a class default planned a change on every application created
+// before class existed. The API applies the same defaults.
+var databaseDefaultedAttrs = []string{"class", "instance_class", "storage_gb", "multi_az"}
+
+func removeDatabaseDefaults(s *schema.Schema) {
+	db, ok := s.Attributes["database"].(schema.SingleNestedAttribute)
+	if !ok {
+		return
+	}
+	for _, name := range databaseDefaultedAttrs {
+		switch a := db.Attributes[name].(type) {
+		case schema.StringAttribute:
+			a.Default = nil
+			db.Attributes[name] = a
+		case schema.Int64Attribute:
+			a.Default = nil
+			db.Attributes[name] = a
+		case schema.BoolAttribute:
+			a.Default = nil
+			db.Attributes[name] = a
+		}
+	}
+	s.Attributes["database"] = db
+}
+
+// validateDatabaseClass fails the plan when the configured database block
+// sets fields of the other class, or an unknown class. The API answers 400
+// for both. It reads the configuration: the plan also holds prior values.
+func validateDatabaseClass(ctx context.Context, config tfsdk.Config) diag.Diagnostics {
 	var diags diag.Diagnostics
 	var db resource_application.DatabaseValue
-	if plan.GetAttribute(ctx, path.Root("database"), &db).HasError() || db.IsNull() || db.IsUnknown() {
+	if config.GetAttribute(ctx, path.Root("database"), &db).HasError() || db.IsNull() || db.IsUnknown() {
 		return diags
 	}
 	class := "rds-instance"

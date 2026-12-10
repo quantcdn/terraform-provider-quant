@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -60,7 +61,7 @@ func TestCreateDatabaseRequestSendsOnlySetFields(t *testing.T) {
 	}
 }
 
-func appPlanWithDatabase(t *testing.T, db resource_application.DatabaseValue) tfsdk.Plan {
+func appConfigWithDatabase(t *testing.T, db resource_application.DatabaseValue) tfsdk.Config {
 	t.Helper()
 	ctx := context.Background()
 	sresp := &resource.SchemaResponse{}
@@ -74,7 +75,7 @@ func appPlanWithDatabase(t *testing.T, db resource_application.DatabaseValue) tf
 	if d := plan.SetAttribute(ctx, path.Root("database"), db); d.HasError() {
 		t.Fatal(d)
 	}
-	return plan
+	return tfsdk.Config(plan)
 }
 
 func TestValidateDatabaseClass(t *testing.T) {
@@ -90,13 +91,35 @@ func TestValidateDatabaseClass(t *testing.T) {
 		{"unknown class", map[string]attr.Value{"class": types.StringValue("aurora")}, "class must be rds-instance or aurora-serverless"},
 	}
 	for _, c := range cases {
-		d := validateDatabaseClass(context.Background(), appPlanWithDatabase(t, dbValue(t, c.set)))
+		d := validateDatabaseClass(context.Background(), appConfigWithDatabase(t, dbValue(t, c.set)))
 		got := ""
 		if d.HasError() {
 			got = d.Errors()[0].Detail()
 		}
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: error %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestApplicationDatabaseBlockHasNoClassDefaults(t *testing.T) {
+	sresp := &resource.SchemaResponse{}
+	(&applicationResource{}).Schema(context.Background(), resource.SchemaRequest{}, sresp)
+	db := sresp.Schema.Attributes["database"].(schema.SingleNestedAttribute)
+	for _, name := range databaseDefaultedAttrs {
+		var hasDefault bool
+		switch a := db.Attributes[name].(type) {
+		case schema.StringAttribute:
+			hasDefault = a.Default != nil
+		case schema.Int64Attribute:
+			hasDefault = a.Default != nil
+		case schema.BoolAttribute:
+			hasDefault = a.Default != nil
+		default:
+			t.Fatalf("%s: unexpected type %T", name, a)
+		}
+		if hasDefault {
+			t.Errorf("database.%s still has a default", name)
 		}
 	}
 }

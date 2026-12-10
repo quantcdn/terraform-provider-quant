@@ -38,7 +38,9 @@ func (r *applicationResource) Metadata(ctx context.Context, req resource.Metadat
 }
 
 func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = resource_application.ApplicationResourceSchema(ctx)
+	s := resource_application.ApplicationResourceSchema(ctx)
+	removeDatabaseDefaults(&s)
+	resp.Schema = s
 }
 
 func (r *applicationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
