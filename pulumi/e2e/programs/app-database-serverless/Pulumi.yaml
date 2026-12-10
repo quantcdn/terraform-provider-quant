@@ -5,9 +5,10 @@ config:
   appName:
     type: string
     default: pulumi-e2e-sl-test
+  # Pulumi YAML config has no number type; the provider takes the string as a number.
   maxAcu:
-    type: number
-    default: 2
+    type: string
+    default: "2"
   secondsUntilAutoPause:
     type: integer
     default: 300
