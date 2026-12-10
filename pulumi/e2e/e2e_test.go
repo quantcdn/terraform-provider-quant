@@ -461,6 +461,48 @@ func TestE2E_AppDatabase(t *testing.T) {
 	require.NoError(t, err, "a refresh after a resize in the maintenance window must show no change: %s", preview.StdOut)
 }
 
+// TestE2E_AppDatabaseServerless creates an application with an Aurora
+// Serverless cluster, adopts it and changes its ACU range. It is opt-in with
+// E2E_APP_DATABASE=1, as TestE2E_AppDatabase, because it creates and deletes
+// a cluster.
+func TestE2E_AppDatabaseServerless(t *testing.T) {
+	if os.Getenv("E2E_APP_DATABASE") != "1" {
+		t.Skip("opt-in: set E2E_APP_DATABASE=1 (E2E workflow input app_database) to create and delete an Aurora Serverless cluster")
+	}
+	requiresInfra(t)
+	suffix := uniqueSuffix()
+	appName := fmt.Sprintf("pe2esl-%s", suffix)
+	result, cleanup := createStack(t, "app-database-serverless", map[string]string{
+		"e2e-app-database-serverless:appName": appName,
+	})
+	defer cleanup()
+
+	// Adopt: the ACU values are read, and the RDS instance fields stay unset.
+	assert.NotEmpty(t, result.outputs["instanceId"].Value, "instanceId should be set")
+	assert.Equal(t, float64(2), result.outputs["maxAcu"].Value)
+	assert.Nil(t, result.outputs["storageGb"].Value, "a serverless cluster has no storageGb")
+
+	waitForDatabaseAvailable(t, appName)
+
+	ctx := context.Background()
+	_ = result.stack.SetConfig(ctx, "e2e-app-database-serverless:maxAcu", auto.ConfigValue{Value: "3.5"})
+	_ = result.stack.SetConfig(ctx, "e2e-app-database-serverless:secondsUntilAutoPause", auto.ConfigValue{Value: "600"})
+	outputs := updateStack(t, result.stack)
+	assert.Equal(t, 3.5, outputs["maxAcu"].Value)
+
+	c := newAPIClient(t)
+	out, _, err := c.Instance.ApplicationDatabaseAPI.GetApplicationDatabases(c.AuthContext, c.Organization, appName).Execute()
+	require.NoError(t, err)
+	active := out.Active.Get()
+	require.NotNil(t, active)
+	assert.Equal(t, "aurora-serverless", active.GetClass())
+	assert.Equal(t, float32(3.5), active.GetMaxAcu())
+	assert.Equal(t, int32(600), active.GetSecondsUntilAutoPause())
+
+	preview, err := result.stack.Preview(ctx, optpreview.Refresh(), optpreview.ExpectNoChanges())
+	require.NoError(t, err, "a refresh after the ACU change must show no change: %s", preview.StdOut)
+}
+
 // waitForDatabaseAvailable waits until the active database accepts a resize.
 // A new database can still be backing up after the application is created.
 func waitForDatabaseAvailable(t *testing.T, appName string) {
@@ -581,6 +623,19 @@ func TestE2E_AIAgent(t *testing.T) {
 	outputs := updateStack(t, result.stack)
 	assert.NotEmpty(t, outputs["agentId"].Value, "agentId should still be set after update")
 	t.Log("AI agent update succeeded")
+
+	// response_format reached the API as an object and survived the update.
+	c := newAPIClient(t)
+	agentID, _ := outputs["agentId"].Value.(string)
+	got, _, err := c.Instance.AIAgentsAPI.GetAIAgent(c.AuthContext, c.Organization, agentID).Execute()
+	require.NoError(t, err)
+	rf, ok := got.Agent.GetResponseFormatOk()
+	require.True(t, ok && rf != nil, "the agent should have a responseFormat")
+	assert.Equal(t, "json", rf.GetType())
+	assert.Equal(t, "object", rf.JsonSchema["type"])
+
+	preview, err := result.stack.Preview(ctx, optpreview.Refresh(), optpreview.ExpectNoChanges())
+	require.NoError(t, err, "a refresh must show no change for response_format: %s", preview.StdOut)
 }
 
 // ---------------------------------------------------------------------------

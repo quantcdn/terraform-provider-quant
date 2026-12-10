@@ -1,0 +1,45 @@
+name: e2e-app-database-serverless
+runtime: yaml
+description: E2E test for ApplicationDatabase with an Aurora Serverless cluster. Opt-in (E2E_APP_DATABASE=1), because it creates and deletes a cluster.
+config:
+  appName:
+    type: string
+    default: pulumi-e2e-sl-test
+  maxAcu:
+    type: number
+    default: 2
+  secondsUntilAutoPause:
+    type: integer
+    default: 300
+resources:
+  testApp:
+    type: quant:index:Application
+    properties:
+      appName: ${appName}
+      composeDefinition:
+        containers:
+          - name: web
+            imageReference:
+              type: external
+              identifier: nginx:latest
+            exposedPorts:
+              - 80
+        taskCpu: 256
+        taskMemory: 512
+        architecture: X86_64
+      database:
+        engine: postgres
+        class: aurora-serverless
+        maxAcu: 2
+  testDatabase:
+    type: quant:index:ApplicationDatabase
+    properties:
+      application: ${testApp.appName}
+      minAcu: 0
+      maxAcu: ${maxAcu}
+      secondsUntilAutoPause: ${secondsUntilAutoPause}
+outputs:
+  appName: ${testApp.appName}
+  instanceId: ${testDatabase.instanceId}
+  maxAcu: ${testDatabase.maxAcu}
+  storageGb: ${testDatabase.storageGb}

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"math/big"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -88,14 +89,16 @@ func autoMap[T any](
 
 // databaseRead maps SDK ApplicationDatabase → TF DatabaseValue.
 type databaseRead struct {
-	Engine                *string `tfsdk:"engine"`
-	InstanceClass         *string `tfsdk:"instance_class"`
-	StorageGb             *int64  `tfsdk:"storage_gb"`
-	MultiAz               *bool   `tfsdk:"multi_az"`
-	RdsInstanceIdentifier *string `tfsdk:"rds_instance_identifier"`
-	RdsInstanceEndpoint   *string `tfsdk:"rds_instance_endpoint"`
-	RdsInstanceEngine     *string `tfsdk:"rds_instance_engine"`
-	RdsInstanceStatus     *string `tfsdk:"rds_instance_status"`
+	Class                 *string    `tfsdk:"class"`
+	MaxAcu                *big.Float `tfsdk:"max_acu"`
+	Engine                *string    `tfsdk:"engine"`
+	InstanceClass         *string    `tfsdk:"instance_class"`
+	StorageGb             *int64     `tfsdk:"storage_gb"`
+	MultiAz               *bool      `tfsdk:"multi_az"`
+	RdsInstanceIdentifier *string    `tfsdk:"rds_instance_identifier"`
+	RdsInstanceEndpoint   *string    `tfsdk:"rds_instance_endpoint"`
+	RdsInstanceEngine     *string    `tfsdk:"rds_instance_engine"`
+	RdsInstanceStatus     *string    `tfsdk:"rds_instance_status"`
 }
 
 // filesystemRead maps SDK ApplicationFilesystem → TF FilesystemValue.

@@ -182,30 +182,8 @@ func buildCreateApplicationRequest(ctx context.Context, data *resource_applicati
 	}
 
 	// Database configuration — now a nested DatabaseValue object.
-	if !data.Database.IsNull() && !data.Database.IsUnknown() {
-		db := quantadmingo.NewCreateApplicationRequestDatabase()
-		hasDatabase := false
-
-		if !data.Database.Engine.IsNull() && !data.Database.Engine.IsUnknown() {
-			db.SetEngine(data.Database.Engine.ValueString())
-			hasDatabase = true
-		}
-		if !data.Database.InstanceClass.IsNull() && !data.Database.InstanceClass.IsUnknown() {
-			db.SetInstanceClass(data.Database.InstanceClass.ValueString())
-			hasDatabase = true
-		}
-		if !data.Database.StorageGb.IsNull() && !data.Database.StorageGb.IsUnknown() {
-			db.SetStorageGb(int32(data.Database.StorageGb.ValueInt64()))
-			hasDatabase = true
-		}
-		if !data.Database.MultiAz.IsNull() && !data.Database.MultiAz.IsUnknown() {
-			db.SetMultiAz(data.Database.MultiAz.ValueBool())
-			hasDatabase = true
-		}
-
-		if hasDatabase {
-			sdkReq.SetDatabase(*db)
-		}
+	if db, ok := createDatabaseRequest(data.Database); ok {
+		sdkReq.SetDatabase(db)
 	}
 
 	// Filesystem configuration — now a nested FilesystemValue object.

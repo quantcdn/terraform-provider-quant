@@ -33,7 +33,15 @@ type databaseSize struct {
 	InstanceClass string
 	StorageGb     int64
 	MultiAz       bool
+	// Serverless is true for an Aurora Serverless cluster. It has the ACU
+	// fields and none of the RDS instance fields.
+	Serverless            bool
+	MinAcu                float64
+	MaxAcu                float64
+	SecondsUntilAutoPause int64
 }
+
+const auroraServerlessClass = "aurora-serverless"
 
 func NewApplicationDatabaseResource() resource.Resource {
 	return &applicationDatabaseResource{}
@@ -50,13 +58,16 @@ func (r *applicationDatabaseResource) Metadata(_ context.Context, req resource.M
 // applicationDatabaseDescriptions replace the generated descriptions. Pulumi
 // takes its SDK docs from these.
 var applicationDatabaseDescriptions = map[string]string{
-	"organisation":      "The organisation machine name. Defaults to the provider organisation. A change replaces the resource.",
-	"application":       "The application name. A change replaces the resource.",
-	"instance_id":       "The active database instance. It changes when a new database is promoted.",
-	"instance_class":    "The instance class. If not set, the current class is kept.",
-	"storage_gb":        "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept.",
-	"multi_az":          "Whether the database has a standby in a second availability zone. If not set, the current value is kept.",
-	"apply_immediately": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform.",
+	"organisation":             "The organisation machine name. Defaults to the provider organisation. A change replaces the resource.",
+	"application":              "The application name. A change replaces the resource.",
+	"instance_id":              "The active database instance. It changes when a new database is promoted.",
+	"instance_class":           "RDS instance only. The instance class. If not set, the current class is kept.",
+	"storage_gb":               "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept.",
+	"multi_az":                 "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept.",
+	"min_acu":                  "Aurora Serverless only. The capacity floor in ACUs, 0 to 16 in steps of 0.5. 0 lets the cluster pause when idle. If not set, the current value is kept.",
+	"max_acu":                  "Aurora Serverless only. The capacity ceiling in ACUs, 1 to 16 in steps of 0.5. If not set, the current value is kept.",
+	"seconds_until_auto_pause": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with min_acu 0 pauses. If not set, the current value is kept.",
+	"apply_immediately":        "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now.",
 }
 
 func (r *applicationDatabaseResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -101,7 +112,14 @@ func (r *applicationDatabaseResource) ModifyPlan(ctx context.Context, req resour
 	var plan, state applicationDatabaseModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() || !isKnown(plan.StorageGb) || !isKnown(state.StorageGb) {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	stateSize := databaseSize{Serverless: isKnown(state.MaxAcu) && !isKnown(state.StorageGb)}
+	for _, name := range wrongClassFields(&plan, stateSize) {
+		resp.Diagnostics.AddAttributeError(path.Root(name), "Attribute does not apply", wrongClassText(name, stateSize))
+	}
+	if !isKnown(plan.StorageGb) || !isKnown(state.StorageGb) {
 		return
 	}
 	if msg := storageChangeError(state.StorageGb.ValueInt64(), plan.StorageGb.ValueInt64()); msg != "" {
@@ -165,6 +183,12 @@ func (r *applicationDatabaseResource) apply(ctx context.Context, data *applicati
 			fmt.Sprintf("Application %q has no active database. Create the application with a database, or add one in the dashboard.", data.Application.ValueString()))
 		return diags
 	}
+	if wrong := wrongClassFields(data, current); len(wrong) > 0 {
+		for _, name := range wrong {
+			diags.AddAttributeError(path.Root(name), "Attribute does not apply", wrongClassText(name, current))
+		}
+		return diags
+	}
 	if body, changed := resizeBody(data, current); changed {
 		diags.Append(r.resize(ctx, data, current.InstanceID, body)...)
 		if diags.HasError() {
@@ -178,6 +202,9 @@ func (r *applicationDatabaseResource) apply(ctx context.Context, data *applicati
 // resizeBody builds the PATCH body from the zero value with only the fields
 // that are set and differ from the current size.
 func resizeBody(data *applicationDatabaseModel, current databaseSize) (quantadmingo.ResizeApplicationDatabaseRequest, bool) {
+	if current.Serverless {
+		return serverlessResizeBody(data, current)
+	}
 	body := quantadmingo.ResizeApplicationDatabaseRequest{}
 	changed := false
 	if isKnown(data.InstanceClass) && data.InstanceClass.ValueString() != current.InstanceClass {
@@ -202,6 +229,14 @@ func resizeBody(data *applicationDatabaseModel, current databaseSize) (quantadmi
 func fillPlanned(data *applicationDatabaseModel, current databaseSize, org string) {
 	data.Organisation = types.StringValue(org)
 	data.InstanceId = types.StringValue(current.InstanceID)
+	if !isKnown(data.ApplyImmediately) {
+		data.ApplyImmediately = types.BoolValue(true)
+	}
+	if current.Serverless {
+		fillPlannedServerless(data, current)
+		return
+	}
+	data.MinAcu, data.MaxAcu, data.SecondsUntilAutoPause = types.NumberNull(), types.NumberNull(), types.Int64Null()
 	if !isKnown(data.InstanceClass) {
 		data.InstanceClass = types.StringValue(current.InstanceClass)
 	}
@@ -210,9 +245,6 @@ func fillPlanned(data *applicationDatabaseModel, current databaseSize, org strin
 	}
 	if !isKnown(data.MultiAz) {
 		data.MultiAz = types.BoolValue(current.MultiAz)
-	}
-	if !isKnown(data.ApplyImmediately) {
-		data.ApplyImmediately = types.BoolValue(true)
 	}
 }
 
@@ -251,12 +283,17 @@ func (r *applicationDatabaseResource) Read(ctx context.Context, req resource.Rea
 func setSize(data *applicationDatabaseModel, current databaseSize, org string) {
 	data.Organisation = types.StringValue(org)
 	data.InstanceId = types.StringValue(current.InstanceID)
-	data.InstanceClass = types.StringValue(current.InstanceClass)
-	data.StorageGb = types.Int64Value(current.StorageGb)
-	data.MultiAz = types.BoolValue(current.MultiAz)
 	if !isKnown(data.ApplyImmediately) {
 		data.ApplyImmediately = types.BoolValue(true)
 	}
+	if current.Serverless {
+		setServerlessSize(data, current)
+		return
+	}
+	data.InstanceClass = types.StringValue(current.InstanceClass)
+	data.StorageGb = types.Int64Value(current.StorageGb)
+	data.MultiAz = types.BoolValue(current.MultiAz)
+	data.MinAcu, data.MaxAcu, data.SecondsUntilAutoPause = types.NumberNull(), types.NumberNull(), types.Int64Null()
 }
 
 // Delete removes the resource from the state only. The database stays: an
@@ -325,6 +362,9 @@ func (r *applicationDatabaseResource) readSize(ctx context.Context, data *applic
 // does. Without it, every apply with apply_immediately = false, and every
 // apply during a resize, would end in a diff.
 func sizeOf(db *quantadmingo.ApplicationDatabaseInstance) databaseSize {
+	if db.GetClass() == auroraServerlessClass {
+		return serverlessSizeOf(db)
+	}
 	size := databaseSize{
 		InstanceID:    db.GetInstanceId(),
 		InstanceClass: db.GetInstanceClass(),

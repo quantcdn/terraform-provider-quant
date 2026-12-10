@@ -77,6 +77,12 @@ func (f *appDbFake) patch(req *http.Request) (*http.Response, error) {
 	if f.active == nil || f.active["instanceId"] != id {
 		return httpmock.NewJsonResponse(404, map[string]any{"message": "not a database of this application"})
 	}
+	// A serverless cluster resizes at once and has no pending values.
+	for _, k := range []string{"minAcu", "maxAcu", "secondsUntilAutoPause"} {
+		if v, ok := body[k]; ok {
+			f.active[k] = v
+		}
+	}
 	pending := map[string]any{}
 	for _, k := range []string{"instanceClass", "storageGb", "multiAz"} {
 		if v, ok := body[k]; ok {

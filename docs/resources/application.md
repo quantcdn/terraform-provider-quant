@@ -115,14 +115,16 @@ resource "quant_application" "example" {
 
 * `application` (String) - (Optional) The application ID.
 * `database` (Object) - (Optional) Optional database configuration, used when the application is created. The API does not return it, so the state keeps the configured value. A later change shows a warning and does nothing: to change the size of the database, use `quant_application_database`.
+  * `class` (String) - (Optional) The database class. Valid values: `rds-instance` (default), an RDS instance sized by `instance_class`, `storage_gb` and `multi_az`; `aurora-serverless`, one Aurora Serverless v2 cluster that all the application's environments share, sized by `max_acu`. It scales from 0 ACU (it pauses after 300 s idle), and the first connection after a pause takes some seconds, so the application must retry it. The plan fails if the block sets fields of the other class.
   * `engine` (String) - (Optional) Database engine type (MySQL 8.4, Postgres). Valid values: `mysql`, `postgres`. Defaults to `mysql`.
-  * `instance_class` (String) - (Optional) Database instance class (database size class). Defaults to `db.t4g.micro`.
-  * `multi_az` (Boolean) - (Optional) Enable a high-availability standby (higher availability and cost). Defaults to `false`.
+  * `instance_class` (String) - (Optional) `rds-instance` only. Database instance class (database size class). Defaults to `db.t4g.micro`.
+  * `max_acu` (Number) - (Optional) `aurora-serverless` only. The capacity ceiling in ACUs, in steps of 0.5. Defaults to `4`.
+  * `multi_az` (Boolean) - (Optional) `rds-instance` only. Enable a high-availability standby (higher availability and cost). Defaults to `false`.
   * `rds_instance_endpoint` (String) - (Read-Only) Database instance endpoint address.
   * `rds_instance_engine` (String) - (Read-Only) Database engine.
   * `rds_instance_identifier` (String) - (Read-Only) Database instance identifier.
   * `rds_instance_status` (String) - (Read-Only) Database instance status.
-  * `storage_gb` (Number) - (Optional) Allocated storage in GiB. Defaults to `20`.
+  * `storage_gb` (Number) - (Optional) `rds-instance` only. Allocated storage in GiB. Defaults to `20`.
 * `environment` (List of Object) - (Optional) Optional. Initial environment variables for the production environment.
   * `name` (String) - (Optional) Environment variable name.
   * `value` (String) - (Optional) Environment variable value.
