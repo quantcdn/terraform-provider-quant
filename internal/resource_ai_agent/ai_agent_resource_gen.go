@@ -114,6 +114,30 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 						Description:         "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
 						MarkdownDescription: "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default.",
 					},
+					"response_format": schema.SingleNestedAttribute{
+						Attributes: map[string]schema.Attribute{
+							"json_schema": schema.SingleNestedAttribute{
+								Attributes: map[string]schema.Attribute{},
+								CustomType: JsonSchemaType{
+									ObjectType: types.ObjectType{
+										AttrTypes: JsonSchemaValue{}.AttributeTypes(ctx),
+									},
+								},
+								Computed: true,
+							},
+							"type": schema.StringAttribute{
+								Computed: true,
+							},
+						},
+						CustomType: ResponseFormatType{
+							ObjectType: types.ObjectType{
+								AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+							},
+						},
+						Computed:            true,
+						Description:         "Item output schema: {type: json, jsonSchema}.",
+						MarkdownDescription: "Item output schema: {type: json, jsonSchema}.",
+					},
 					"system_prompt": schema.StringAttribute{
 						Computed: true,
 					},
@@ -260,6 +284,38 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 					),
 				},
 			},
+			"response_format": schema.SingleNestedAttribute{
+				Attributes: map[string]schema.Attribute{
+					"json_schema": schema.SingleNestedAttribute{
+						Attributes: map[string]schema.Attribute{},
+						CustomType: JsonSchemaType{
+							ObjectType: types.ObjectType{
+								AttrTypes: JsonSchemaValue{}.AttributeTypes(ctx),
+							},
+						},
+						Required:            true,
+						Description:         "A JSON Schema object",
+						MarkdownDescription: "A JSON Schema object",
+					},
+					"type": schema.StringAttribute{
+						Required: true,
+						Validators: []validator.String{
+							stringvalidator.OneOf(
+								"json",
+							),
+						},
+					},
+				},
+				CustomType: ResponseFormatType{
+					ObjectType: types.ObjectType{
+						AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+					},
+				},
+				Optional:            true,
+				Computed:            true,
+				Description:         "Item output schema for orchestration runs: {type: json, jsonSchema}. Unknown keys are rejected. On update, null removes it.",
+				MarkdownDescription: "Item output schema for orchestration runs: {type: json, jsonSchema}. Unknown keys are rejected. On update, null removes it.",
+			},
 			"success": schema.BoolAttribute{
 				Computed: true,
 			},
@@ -275,27 +331,28 @@ func AiAgentResourceSchema(ctx context.Context) schema.Schema {
 }
 
 type AiAgentModel struct {
-	Agent              AgentValue   `tfsdk:"agent"`
-	AgentId            types.String `tfsdk:"agent_id"`
-	AllowedCollections types.List   `tfsdk:"allowed_collections"`
-	AllowedTools       types.List   `tfsdk:"allowed_tools"`
-	AssignedSkills     types.List   `tfsdk:"assigned_skills"`
-	CreatedBy          types.String `tfsdk:"created_by"`
-	Description        types.String `tfsdk:"description"`
-	FilterPolicies     types.List   `tfsdk:"filter_policies"`
-	Group              types.String `tfsdk:"group"`
-	GuardrailPreset    types.String `tfsdk:"guardrail_preset"`
-	LongContext        types.Bool   `tfsdk:"long_context"`
-	MaxTokens          types.Int64  `tfsdk:"max_tokens"`
-	McpServers         types.List   `tfsdk:"mcp_servers"`
-	Message            types.String `tfsdk:"message"`
-	ModelId            types.String `tfsdk:"model_id"`
-	Name               types.String `tfsdk:"name"`
-	Organisation       types.String `tfsdk:"organisation"`
-	ReasoningEffort    types.String `tfsdk:"reasoning_effort"`
-	Success            types.Bool   `tfsdk:"success"`
-	SystemPrompt       types.String `tfsdk:"system_prompt"`
-	Temperature        types.Number `tfsdk:"temperature"`
+	Agent              AgentValue          `tfsdk:"agent"`
+	AgentId            types.String        `tfsdk:"agent_id"`
+	AllowedCollections types.List          `tfsdk:"allowed_collections"`
+	AllowedTools       types.List          `tfsdk:"allowed_tools"`
+	AssignedSkills     types.List          `tfsdk:"assigned_skills"`
+	CreatedBy          types.String        `tfsdk:"created_by"`
+	Description        types.String        `tfsdk:"description"`
+	FilterPolicies     types.List          `tfsdk:"filter_policies"`
+	Group              types.String        `tfsdk:"group"`
+	GuardrailPreset    types.String        `tfsdk:"guardrail_preset"`
+	LongContext        types.Bool          `tfsdk:"long_context"`
+	MaxTokens          types.Int64         `tfsdk:"max_tokens"`
+	McpServers         types.List          `tfsdk:"mcp_servers"`
+	Message            types.String        `tfsdk:"message"`
+	ModelId            types.String        `tfsdk:"model_id"`
+	Name               types.String        `tfsdk:"name"`
+	Organisation       types.String        `tfsdk:"organisation"`
+	ReasoningEffort    types.String        `tfsdk:"reasoning_effort"`
+	ResponseFormat     ResponseFormatValue `tfsdk:"response_format"`
+	Success            types.Bool          `tfsdk:"success"`
+	SystemPrompt       types.String        `tfsdk:"system_prompt"`
+	Temperature        types.Number        `tfsdk:"temperature"`
 }
 
 var _ basetypes.ObjectTypable = AgentType{}
@@ -647,6 +704,24 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 			fmt.Sprintf(`reasoning_effort expected to be basetypes.StringValue, was: %T`, reasoningEffortAttribute))
 	}
 
+	responseFormatAttribute, ok := attributes["response_format"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`response_format is missing from object`)
+
+		return nil, diags
+	}
+
+	responseFormatVal, ok := responseFormatAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`response_format expected to be basetypes.ObjectValue, was: %T`, responseFormatAttribute))
+	}
+
 	systemPromptAttribute, ok := attributes["system_prompt"]
 
 	if !ok {
@@ -724,6 +799,7 @@ func (t AgentType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue
 		ModelId:            modelIdVal,
 		Name:               nameVal,
 		ReasoningEffort:    reasoningEffortVal,
+		ResponseFormat:     responseFormatVal,
 		SystemPrompt:       systemPromptVal,
 		Temperature:        temperatureVal,
 		UpdatedAt:          updatedAtVal,
@@ -1118,6 +1194,24 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 			fmt.Sprintf(`reasoning_effort expected to be basetypes.StringValue, was: %T`, reasoningEffortAttribute))
 	}
 
+	responseFormatAttribute, ok := attributes["response_format"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`response_format is missing from object`)
+
+		return NewAgentValueUnknown(), diags
+	}
+
+	responseFormatVal, ok := responseFormatAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`response_format expected to be basetypes.ObjectValue, was: %T`, responseFormatAttribute))
+	}
+
 	systemPromptAttribute, ok := attributes["system_prompt"]
 
 	if !ok {
@@ -1195,6 +1289,7 @@ func NewAgentValue(attributeTypes map[string]attr.Type, attributes map[string]at
 		ModelId:            modelIdVal,
 		Name:               nameVal,
 		ReasoningEffort:    reasoningEffortVal,
+		ResponseFormat:     responseFormatVal,
 		SystemPrompt:       systemPromptVal,
 		Temperature:        temperatureVal,
 		UpdatedAt:          updatedAtVal,
@@ -1288,6 +1383,7 @@ type AgentValue struct {
 	ModelId            basetypes.StringValue `tfsdk:"model_id"`
 	Name               basetypes.StringValue `tfsdk:"name"`
 	ReasoningEffort    basetypes.StringValue `tfsdk:"reasoning_effort"`
+	ResponseFormat     basetypes.ObjectValue `tfsdk:"response_format"`
 	SystemPrompt       basetypes.StringValue `tfsdk:"system_prompt"`
 	Temperature        basetypes.NumberValue `tfsdk:"temperature"`
 	UpdatedAt          basetypes.StringValue `tfsdk:"updated_at"`
@@ -1295,7 +1391,7 @@ type AgentValue struct {
 }
 
 func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 21)
+	attrTypes := make(map[string]tftypes.Type, 22)
 
 	var val tftypes.Value
 	var err error
@@ -1328,6 +1424,9 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 	attrTypes["model_id"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["name"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["reasoning_effort"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["response_format"] = basetypes.ObjectType{
+		AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
 	attrTypes["system_prompt"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["temperature"] = basetypes.NumberType{}.TerraformType(ctx)
 	attrTypes["updated_at"] = basetypes.StringType{}.TerraformType(ctx)
@@ -1336,7 +1435,7 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 21)
+		vals := make(map[string]tftypes.Value, 22)
 
 		val, err = v.AgentId.ToTerraformValue(ctx)
 
@@ -1482,6 +1581,14 @@ func (v AgentValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error)
 
 		vals["reasoning_effort"] = val
 
+		val, err = v.ResponseFormat.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["response_format"] = val
+
 		val, err = v.SystemPrompt.ToTerraformValue(ctx)
 
 		if err != nil {
@@ -1564,6 +1671,27 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 		)
 	}
 
+	var responseFormat basetypes.ObjectValue
+
+	if v.ResponseFormat.IsNull() {
+		responseFormat = types.ObjectNull(
+			ResponseFormatValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.ResponseFormat.IsUnknown() {
+		responseFormat = types.ObjectUnknown(
+			ResponseFormatValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.ResponseFormat.IsNull() && !v.ResponseFormat.IsUnknown() {
+		responseFormat = types.ObjectValueMust(
+			ResponseFormatValue{}.AttributeTypes(ctx),
+			v.ResponseFormat.Attributes(),
+		)
+	}
+
 	var allowedCollectionsVal basetypes.ListValue
 	switch {
 	case v.AllowedCollections.IsUnknown():
@@ -1606,9 +1734,12 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
 			"reasoning_effort": basetypes.StringType{},
-			"system_prompt":    basetypes.StringType{},
-			"temperature":      basetypes.NumberType{},
-			"updated_at":       basetypes.StringType{},
+			"response_format": basetypes.ObjectType{
+				AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+			},
+			"system_prompt": basetypes.StringType{},
+			"temperature":   basetypes.NumberType{},
+			"updated_at":    basetypes.StringType{},
 		}), diags
 	}
 
@@ -1654,9 +1785,12 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
 			"reasoning_effort": basetypes.StringType{},
-			"system_prompt":    basetypes.StringType{},
-			"temperature":      basetypes.NumberType{},
-			"updated_at":       basetypes.StringType{},
+			"response_format": basetypes.ObjectType{
+				AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+			},
+			"system_prompt": basetypes.StringType{},
+			"temperature":   basetypes.NumberType{},
+			"updated_at":    basetypes.StringType{},
 		}), diags
 	}
 
@@ -1702,9 +1836,12 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
 			"reasoning_effort": basetypes.StringType{},
-			"system_prompt":    basetypes.StringType{},
-			"temperature":      basetypes.NumberType{},
-			"updated_at":       basetypes.StringType{},
+			"response_format": basetypes.ObjectType{
+				AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+			},
+			"system_prompt": basetypes.StringType{},
+			"temperature":   basetypes.NumberType{},
+			"updated_at":    basetypes.StringType{},
 		}), diags
 	}
 
@@ -1750,9 +1887,12 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"model_id":         basetypes.StringType{},
 			"name":             basetypes.StringType{},
 			"reasoning_effort": basetypes.StringType{},
-			"system_prompt":    basetypes.StringType{},
-			"temperature":      basetypes.NumberType{},
-			"updated_at":       basetypes.StringType{},
+			"response_format": basetypes.ObjectType{
+				AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+			},
+			"system_prompt": basetypes.StringType{},
+			"temperature":   basetypes.NumberType{},
+			"updated_at":    basetypes.StringType{},
 		}), diags
 	}
 
@@ -1785,9 +1925,12 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 		"model_id":         basetypes.StringType{},
 		"name":             basetypes.StringType{},
 		"reasoning_effort": basetypes.StringType{},
-		"system_prompt":    basetypes.StringType{},
-		"temperature":      basetypes.NumberType{},
-		"updated_at":       basetypes.StringType{},
+		"response_format": basetypes.ObjectType{
+			AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+		},
+		"system_prompt": basetypes.StringType{},
+		"temperature":   basetypes.NumberType{},
+		"updated_at":    basetypes.StringType{},
 	}
 
 	if v.IsNull() {
@@ -1819,6 +1962,7 @@ func (v AgentValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, d
 			"model_id":            v.ModelId,
 			"name":                v.Name,
 			"reasoning_effort":    v.ReasoningEffort,
+			"response_format":     responseFormat,
 			"system_prompt":       v.SystemPrompt,
 			"temperature":         v.Temperature,
 			"updated_at":          v.UpdatedAt,
@@ -1914,6 +2058,10 @@ func (v AgentValue) Equal(o attr.Value) bool {
 		return false
 	}
 
+	if !v.ResponseFormat.Equal(other.ResponseFormat) {
+		return false
+	}
+
 	if !v.SystemPrompt.Equal(other.SystemPrompt) {
 		return false
 	}
@@ -1967,9 +2115,12 @@ func (v AgentValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 		"model_id":         basetypes.StringType{},
 		"name":             basetypes.StringType{},
 		"reasoning_effort": basetypes.StringType{},
-		"system_prompt":    basetypes.StringType{},
-		"temperature":      basetypes.NumberType{},
-		"updated_at":       basetypes.StringType{},
+		"response_format": basetypes.ObjectType{
+			AttrTypes: ResponseFormatValue{}.AttributeTypes(ctx),
+		},
+		"system_prompt": basetypes.StringType{},
+		"temperature":   basetypes.NumberType{},
+		"updated_at":    basetypes.StringType{},
 	}
 }
 
@@ -2379,6 +2530,672 @@ func (v McpServersValue) AttributeTypes(ctx context.Context) map[string]attr.Typ
 	}
 }
 
+var _ basetypes.ObjectTypable = ResponseFormatType{}
+
+type ResponseFormatType struct {
+	basetypes.ObjectType
+}
+
+func (t ResponseFormatType) Equal(o attr.Type) bool {
+	other, ok := o.(ResponseFormatType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t ResponseFormatType) String() string {
+	return "ResponseFormatType"
+}
+
+func (t ResponseFormatType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	jsonSchemaAttribute, ok := attributes["json_schema"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`json_schema is missing from object`)
+
+		return nil, diags
+	}
+
+	jsonSchemaVal, ok := jsonSchemaAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`json_schema expected to be basetypes.ObjectValue, was: %T`, jsonSchemaAttribute))
+	}
+
+	typeAttribute, ok := attributes["type"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`type is missing from object`)
+
+		return nil, diags
+	}
+
+	typeVal, ok := typeAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`type expected to be basetypes.StringValue, was: %T`, typeAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return ResponseFormatValue{
+		JsonSchema:         jsonSchemaVal,
+		ResponseFormatType: typeVal,
+		state:              attr.ValueStateKnown,
+	}, diags
+}
+
+func NewResponseFormatValueNull() ResponseFormatValue {
+	return ResponseFormatValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewResponseFormatValueUnknown() ResponseFormatValue {
+	return ResponseFormatValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewResponseFormatValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (ResponseFormatValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing ResponseFormatValue Attribute Value",
+				"While creating a ResponseFormatValue value, a missing attribute value was detected. "+
+					"A ResponseFormatValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("ResponseFormatValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid ResponseFormatValue Attribute Type",
+				"While creating a ResponseFormatValue value, an invalid attribute value was detected. "+
+					"A ResponseFormatValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("ResponseFormatValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("ResponseFormatValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra ResponseFormatValue Attribute Value",
+				"While creating a ResponseFormatValue value, an extra attribute value was detected. "+
+					"A ResponseFormatValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra ResponseFormatValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewResponseFormatValueUnknown(), diags
+	}
+
+	jsonSchemaAttribute, ok := attributes["json_schema"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`json_schema is missing from object`)
+
+		return NewResponseFormatValueUnknown(), diags
+	}
+
+	jsonSchemaVal, ok := jsonSchemaAttribute.(basetypes.ObjectValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`json_schema expected to be basetypes.ObjectValue, was: %T`, jsonSchemaAttribute))
+	}
+
+	typeAttribute, ok := attributes["type"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`type is missing from object`)
+
+		return NewResponseFormatValueUnknown(), diags
+	}
+
+	typeVal, ok := typeAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`type expected to be basetypes.StringValue, was: %T`, typeAttribute))
+	}
+
+	if diags.HasError() {
+		return NewResponseFormatValueUnknown(), diags
+	}
+
+	return ResponseFormatValue{
+		JsonSchema:         jsonSchemaVal,
+		ResponseFormatType: typeVal,
+		state:              attr.ValueStateKnown,
+	}, diags
+}
+
+func NewResponseFormatValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) ResponseFormatValue {
+	object, diags := NewResponseFormatValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewResponseFormatValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t ResponseFormatType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewResponseFormatValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewResponseFormatValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewResponseFormatValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewResponseFormatValueMust(ResponseFormatValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t ResponseFormatType) ValueType(ctx context.Context) attr.Value {
+	return ResponseFormatValue{}
+}
+
+var _ basetypes.ObjectValuable = ResponseFormatValue{}
+
+type ResponseFormatValue struct {
+	JsonSchema         basetypes.ObjectValue `tfsdk:"json_schema"`
+	ResponseFormatType basetypes.StringValue `tfsdk:"type"`
+	state              attr.ValueState
+}
+
+func (v ResponseFormatValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 2)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["json_schema"] = basetypes.ObjectType{
+		AttrTypes: JsonSchemaValue{}.AttributeTypes(ctx),
+	}.TerraformType(ctx)
+	attrTypes["type"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 2)
+
+		val, err = v.JsonSchema.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["json_schema"] = val
+
+		val, err = v.ResponseFormatType.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["type"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v ResponseFormatValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v ResponseFormatValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v ResponseFormatValue) String() string {
+	return "ResponseFormatValue"
+}
+
+func (v ResponseFormatValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	var jsonSchema basetypes.ObjectValue
+
+	if v.JsonSchema.IsNull() {
+		jsonSchema = types.ObjectNull(
+			JsonSchemaValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if v.JsonSchema.IsUnknown() {
+		jsonSchema = types.ObjectUnknown(
+			JsonSchemaValue{}.AttributeTypes(ctx),
+		)
+	}
+
+	if !v.JsonSchema.IsNull() && !v.JsonSchema.IsUnknown() {
+		jsonSchema = types.ObjectValueMust(
+			JsonSchemaValue{}.AttributeTypes(ctx),
+			v.JsonSchema.Attributes(),
+		)
+	}
+
+	attributeTypes := map[string]attr.Type{
+		"json_schema": basetypes.ObjectType{
+			AttrTypes: JsonSchemaValue{}.AttributeTypes(ctx),
+		},
+		"type": basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"json_schema": jsonSchema,
+			"type":        v.ResponseFormatType,
+		})
+
+	return objVal, diags
+}
+
+func (v ResponseFormatValue) Equal(o attr.Value) bool {
+	other, ok := o.(ResponseFormatValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.JsonSchema.Equal(other.JsonSchema) {
+		return false
+	}
+
+	if !v.ResponseFormatType.Equal(other.ResponseFormatType) {
+		return false
+	}
+
+	return true
+}
+
+func (v ResponseFormatValue) Type(ctx context.Context) attr.Type {
+	return ResponseFormatType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v ResponseFormatValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"json_schema": basetypes.ObjectType{
+			AttrTypes: JsonSchemaValue{}.AttributeTypes(ctx),
+		},
+		"type": basetypes.StringType{},
+	}
+}
+
+var _ basetypes.ObjectTypable = JsonSchemaType{}
+
+type JsonSchemaType struct {
+	basetypes.ObjectType
+}
+
+func (t JsonSchemaType) Equal(o attr.Type) bool {
+	other, ok := o.(JsonSchemaType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t JsonSchemaType) String() string {
+	return "JsonSchemaType"
+}
+
+func (t JsonSchemaType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return JsonSchemaValue{
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewJsonSchemaValueNull() JsonSchemaValue {
+	return JsonSchemaValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewJsonSchemaValueUnknown() JsonSchemaValue {
+	return JsonSchemaValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewJsonSchemaValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (JsonSchemaValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing JsonSchemaValue Attribute Value",
+				"While creating a JsonSchemaValue value, a missing attribute value was detected. "+
+					"A JsonSchemaValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("JsonSchemaValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid JsonSchemaValue Attribute Type",
+				"While creating a JsonSchemaValue value, an invalid attribute value was detected. "+
+					"A JsonSchemaValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("JsonSchemaValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("JsonSchemaValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra JsonSchemaValue Attribute Value",
+				"While creating a JsonSchemaValue value, an extra attribute value was detected. "+
+					"A JsonSchemaValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra JsonSchemaValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewJsonSchemaValueUnknown(), diags
+	}
+
+	if diags.HasError() {
+		return NewJsonSchemaValueUnknown(), diags
+	}
+
+	return JsonSchemaValue{
+		state: attr.ValueStateKnown,
+	}, diags
+}
+
+func NewJsonSchemaValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) JsonSchemaValue {
+	object, diags := NewJsonSchemaValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewJsonSchemaValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t JsonSchemaType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewJsonSchemaValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewJsonSchemaValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewJsonSchemaValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewJsonSchemaValueMust(JsonSchemaValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t JsonSchemaType) ValueType(ctx context.Context) attr.Value {
+	return JsonSchemaValue{}
+}
+
+var _ basetypes.ObjectValuable = JsonSchemaValue{}
+
+type JsonSchemaValue struct {
+	state attr.ValueState
+}
+
+func (v JsonSchemaValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 0)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 0)
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v JsonSchemaValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v JsonSchemaValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v JsonSchemaValue) String() string {
+	return "JsonSchemaValue"
+}
+
+func (v JsonSchemaValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{})
+
+	return objVal, diags
+}
+
+func (v JsonSchemaValue) Equal(o attr.Value) bool {
+	other, ok := o.(JsonSchemaValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	return true
+}
+
+func (v JsonSchemaValue) Type(ctx context.Context) attr.Type {
+	return JsonSchemaType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v JsonSchemaValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{}
+}
+
 var _ basetypes.ObjectTypable = McpServersType{}
 
 
@@ -2392,6 +3209,52 @@ var _ basetypes.ObjectTypable = McpServersType{}
 
 
 var _ basetypes.ObjectValuable = McpServersValue{}
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectTypable = ResponseFormatType{}
+
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectValuable = ResponseFormatValue{}
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectTypable = JsonSchemaType{}
+
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectValuable = JsonSchemaValue{}
 
 
 

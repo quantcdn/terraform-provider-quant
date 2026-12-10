@@ -515,6 +515,19 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"database": schema.SingleNestedAttribute{
 				Attributes: map[string]schema.Attribute{
+					"class": schema.StringAttribute{
+						Optional:            true,
+						Computed:            true,
+						Description:         "The database class.",
+						MarkdownDescription: "The database class.",
+						Validators: []validator.String{
+							stringvalidator.OneOf(
+								"rds-instance",
+								"aurora-serverless",
+							),
+						},
+						Default: stringdefault.StaticString("rds-instance"),
+					},
 					"engine": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
@@ -534,6 +547,12 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 						Description:         "Database instance class",
 						MarkdownDescription: "Database instance class",
 						Default:             stringdefault.StaticString("db.t4g.micro"),
+					},
+					"max_acu": schema.NumberAttribute{
+						Optional:            true,
+						Computed:            true,
+						Description:         "aurora-serverless only: the capacity ceiling in ACUs, in steps of 0.5.",
+						MarkdownDescription: "aurora-serverless only: the capacity ceiling in ACUs, in steps of 0.5.",
 					},
 					"multi_az": schema.BoolAttribute{
 						Optional:            true,
@@ -565,9 +584,12 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 					"storage_gb": schema.Int64Attribute{
 						Optional:            true,
 						Computed:            true,
-						Description:         "Allocated storage in GiB",
-						MarkdownDescription: "Allocated storage in GiB",
-						Default:             int64default.StaticInt64(20),
+						Description:         "Allocated storage in GiB. Storage autoscaling is on, up to 1000.",
+						MarkdownDescription: "Allocated storage in GiB. Storage autoscaling is on, up to 1000.",
+						Validators: []validator.Int64{
+							int64validator.Between(20, 900),
+						},
+						Default: int64default.StaticInt64(20),
 					},
 				},
 				CustomType: DatabaseType{
@@ -577,8 +599,8 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 				},
 				Optional:            true,
 				Computed:            true,
-				Description:         "Optional database configuration",
-				MarkdownDescription: "Optional database configuration",
+				Description:         "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it.",
+				MarkdownDescription: "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it.",
 			},
 			"deployment_information": schema.ListNestedAttribute{
 				NestedObject: schema.NestedAttributeObject{
@@ -7677,6 +7699,24 @@ func (t DatabaseType) ValueFromObject(ctx context.Context, in basetypes.ObjectVa
 
 	attributes := in.Attributes()
 
+	classAttribute, ok := attributes["class"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`class is missing from object`)
+
+		return nil, diags
+	}
+
+	classVal, ok := classAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`class expected to be basetypes.StringValue, was: %T`, classAttribute))
+	}
+
 	engineAttribute, ok := attributes["engine"]
 
 	if !ok {
@@ -7711,6 +7751,24 @@ func (t DatabaseType) ValueFromObject(ctx context.Context, in basetypes.ObjectVa
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`instance_class expected to be basetypes.StringValue, was: %T`, instanceClassAttribute))
+	}
+
+	maxAcuAttribute, ok := attributes["max_acu"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`max_acu is missing from object`)
+
+		return nil, diags
+	}
+
+	maxAcuVal, ok := maxAcuAttribute.(basetypes.NumberValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`max_acu expected to be basetypes.NumberValue, was: %T`, maxAcuAttribute))
 	}
 
 	multiAzAttribute, ok := attributes["multi_az"]
@@ -7826,8 +7884,10 @@ func (t DatabaseType) ValueFromObject(ctx context.Context, in basetypes.ObjectVa
 	}
 
 	return DatabaseValue{
+		Class:                 classVal,
 		Engine:                engineVal,
 		InstanceClass:         instanceClassVal,
+		MaxAcu:                maxAcuVal,
 		MultiAz:               multiAzVal,
 		RdsInstanceEndpoint:   rdsInstanceEndpointVal,
 		RdsInstanceEngine:     rdsInstanceEngineVal,
@@ -7901,6 +7961,24 @@ func NewDatabaseValue(attributeTypes map[string]attr.Type, attributes map[string
 		return NewDatabaseValueUnknown(), diags
 	}
 
+	classAttribute, ok := attributes["class"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`class is missing from object`)
+
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	classVal, ok := classAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`class expected to be basetypes.StringValue, was: %T`, classAttribute))
+	}
+
 	engineAttribute, ok := attributes["engine"]
 
 	if !ok {
@@ -7935,6 +8013,24 @@ func NewDatabaseValue(attributeTypes map[string]attr.Type, attributes map[string
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`instance_class expected to be basetypes.StringValue, was: %T`, instanceClassAttribute))
+	}
+
+	maxAcuAttribute, ok := attributes["max_acu"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`max_acu is missing from object`)
+
+		return NewDatabaseValueUnknown(), diags
+	}
+
+	maxAcuVal, ok := maxAcuAttribute.(basetypes.NumberValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`max_acu expected to be basetypes.NumberValue, was: %T`, maxAcuAttribute))
 	}
 
 	multiAzAttribute, ok := attributes["multi_az"]
@@ -8050,8 +8146,10 @@ func NewDatabaseValue(attributeTypes map[string]attr.Type, attributes map[string
 	}
 
 	return DatabaseValue{
+		Class:                 classVal,
 		Engine:                engineVal,
 		InstanceClass:         instanceClassVal,
+		MaxAcu:                maxAcuVal,
 		MultiAz:               multiAzVal,
 		RdsInstanceEndpoint:   rdsInstanceEndpointVal,
 		RdsInstanceEngine:     rdsInstanceEngineVal,
@@ -8130,8 +8228,10 @@ func (t DatabaseType) ValueType(ctx context.Context) attr.Value {
 var _ basetypes.ObjectValuable = DatabaseValue{}
 
 type DatabaseValue struct {
+	Class                 basetypes.StringValue `tfsdk:"class"`
 	Engine                basetypes.StringValue `tfsdk:"engine"`
 	InstanceClass         basetypes.StringValue `tfsdk:"instance_class"`
+	MaxAcu                basetypes.NumberValue `tfsdk:"max_acu"`
 	MultiAz               basetypes.BoolValue   `tfsdk:"multi_az"`
 	RdsInstanceEndpoint   basetypes.StringValue `tfsdk:"rds_instance_endpoint"`
 	RdsInstanceEngine     basetypes.StringValue `tfsdk:"rds_instance_engine"`
@@ -8142,13 +8242,15 @@ type DatabaseValue struct {
 }
 
 func (v DatabaseValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 8)
+	attrTypes := make(map[string]tftypes.Type, 10)
 
 	var val tftypes.Value
 	var err error
 
+	attrTypes["class"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["engine"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["instance_class"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["max_acu"] = basetypes.NumberType{}.TerraformType(ctx)
 	attrTypes["multi_az"] = basetypes.BoolType{}.TerraformType(ctx)
 	attrTypes["rds_instance_endpoint"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["rds_instance_engine"] = basetypes.StringType{}.TerraformType(ctx)
@@ -8160,7 +8262,15 @@ func (v DatabaseValue) ToTerraformValue(ctx context.Context) (tftypes.Value, err
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 8)
+		vals := make(map[string]tftypes.Value, 10)
+
+		val, err = v.Class.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["class"] = val
 
 		val, err = v.Engine.ToTerraformValue(ctx)
 
@@ -8177,6 +8287,14 @@ func (v DatabaseValue) ToTerraformValue(ctx context.Context) (tftypes.Value, err
 		}
 
 		vals["instance_class"] = val
+
+		val, err = v.MaxAcu.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["max_acu"] = val
 
 		val, err = v.MultiAz.ToTerraformValue(ctx)
 
@@ -8256,8 +8374,10 @@ func (v DatabaseValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue
 	var diags diag.Diagnostics
 
 	attributeTypes := map[string]attr.Type{
+		"class":                   basetypes.StringType{},
 		"engine":                  basetypes.StringType{},
 		"instance_class":          basetypes.StringType{},
+		"max_acu":                 basetypes.NumberType{},
 		"multi_az":                basetypes.BoolType{},
 		"rds_instance_endpoint":   basetypes.StringType{},
 		"rds_instance_engine":     basetypes.StringType{},
@@ -8277,8 +8397,10 @@ func (v DatabaseValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue
 	objVal, diags := types.ObjectValue(
 		attributeTypes,
 		map[string]attr.Value{
+			"class":                   v.Class,
 			"engine":                  v.Engine,
 			"instance_class":          v.InstanceClass,
+			"max_acu":                 v.MaxAcu,
 			"multi_az":                v.MultiAz,
 			"rds_instance_endpoint":   v.RdsInstanceEndpoint,
 			"rds_instance_engine":     v.RdsInstanceEngine,
@@ -8305,11 +8427,19 @@ func (v DatabaseValue) Equal(o attr.Value) bool {
 		return true
 	}
 
+	if !v.Class.Equal(other.Class) {
+		return false
+	}
+
 	if !v.Engine.Equal(other.Engine) {
 		return false
 	}
 
 	if !v.InstanceClass.Equal(other.InstanceClass) {
+		return false
+	}
+
+	if !v.MaxAcu.Equal(other.MaxAcu) {
 		return false
 	}
 
@@ -8350,8 +8480,10 @@ func (v DatabaseValue) Type(ctx context.Context) attr.Type {
 
 func (v DatabaseValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 	return map[string]attr.Type{
+		"class":                   basetypes.StringType{},
 		"engine":                  basetypes.StringType{},
 		"instance_class":          basetypes.StringType{},
+		"max_acu":                 basetypes.NumberType{},
 		"multi_az":                basetypes.BoolType{},
 		"rds_instance_endpoint":   basetypes.StringType{},
 		"rds_instance_engine":     basetypes.StringType{},

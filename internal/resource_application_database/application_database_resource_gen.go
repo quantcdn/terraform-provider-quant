@@ -25,8 +25,8 @@ func ApplicationDatabaseResourceSchema(ctx context.Context) schema.Schema {
 			"apply_immediately": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
-				Description:         "false: in the next maintenance window.",
-				MarkdownDescription: "false: in the next maintenance window.",
+				Description:         "false: in the next maintenance window. Ignored for aurora-serverless (always now).",
+				MarkdownDescription: "false: in the next maintenance window. Ignored for aurora-serverless (always now).",
 				Default:             booldefault.StaticBool(true),
 			},
 			"instance_class": schema.StringAttribute{
@@ -46,6 +46,18 @@ func ApplicationDatabaseResourceSchema(ctx context.Context) schema.Schema {
 			"instance_id": schema.StringAttribute{
 				Computed: true,
 			},
+			"max_acu": schema.NumberAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "aurora-serverless only. Steps of 0.5.",
+				MarkdownDescription: "aurora-serverless only. Steps of 0.5.",
+			},
+			"min_acu": schema.NumberAttribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause.",
+				MarkdownDescription: "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause.",
+			},
 			"multi_az": schema.BoolAttribute{
 				Optional: true,
 				Computed: true,
@@ -55,6 +67,15 @@ func ApplicationDatabaseResourceSchema(ctx context.Context) schema.Schema {
 				Computed:            true,
 				Description:         "The organisation ID",
 				MarkdownDescription: "The organisation ID",
+			},
+			"seconds_until_auto_pause": schema.Int64Attribute{
+				Optional:            true,
+				Computed:            true,
+				Description:         "aurora-serverless only: idle time before a 0-ACU cluster pauses.",
+				MarkdownDescription: "aurora-serverless only: idle time before a 0-ACU cluster pauses.",
+				Validators: []validator.Int64{
+					int64validator.Between(300, 86400),
+				},
 			},
 			"storage_gb": schema.Int64Attribute{
 				Optional:            true,
@@ -70,11 +91,14 @@ func ApplicationDatabaseResourceSchema(ctx context.Context) schema.Schema {
 }
 
 type ApplicationDatabaseModel struct {
-	Application      types.String `tfsdk:"application"`
-	ApplyImmediately types.Bool   `tfsdk:"apply_immediately"`
-	InstanceClass    types.String `tfsdk:"instance_class"`
-	InstanceId       types.String `tfsdk:"instance_id"`
-	MultiAz          types.Bool   `tfsdk:"multi_az"`
-	Organisation     types.String `tfsdk:"organisation"`
-	StorageGb        types.Int64  `tfsdk:"storage_gb"`
+	Application           types.String `tfsdk:"application"`
+	ApplyImmediately      types.Bool   `tfsdk:"apply_immediately"`
+	InstanceClass         types.String `tfsdk:"instance_class"`
+	InstanceId            types.String `tfsdk:"instance_id"`
+	MaxAcu                types.Number `tfsdk:"max_acu"`
+	MinAcu                types.Number `tfsdk:"min_acu"`
+	MultiAz               types.Bool   `tfsdk:"multi_az"`
+	Organisation          types.String `tfsdk:"organisation"`
+	SecondsUntilAutoPause types.Int64  `tfsdk:"seconds_until_auto_pause"`
+	StorageGb             types.Int64  `tfsdk:"storage_gb"`
 }
