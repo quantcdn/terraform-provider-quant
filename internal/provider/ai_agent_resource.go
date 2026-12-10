@@ -42,6 +42,7 @@ func (r *aiAgentResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 	// Allow guardrail_preset to be empty (clear guardrails). The generated
 	// schema has a OneOf validator that only accepts the three presets.
 	clearValidators(s.Attributes, "guardrail_preset")
+	s.Attributes["response_format"] = responseFormatAttribute()
 	resp.Schema = s
 }
 
@@ -60,7 +61,7 @@ func (r *aiAgentResource) Configure(_ context.Context, req resource.ConfigureReq
 	r.client = c
 }
 
-func (r *aiAgentResource) getOrg(data *resource_ai_agent.AiAgentModel) string {
+func (r *aiAgentResource) getOrg(data *aiAgentModel) string {
 	if !data.Organisation.IsNull() && !data.Organisation.IsUnknown() {
 		return data.Organisation.ValueString()
 	}
@@ -68,7 +69,7 @@ func (r *aiAgentResource) getOrg(data *resource_ai_agent.AiAgentModel) string {
 }
 
 func (r *aiAgentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var data resource_ai_agent.AiAgentModel
+	var data aiAgentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -83,7 +84,7 @@ func (r *aiAgentResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *aiAgentResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var data resource_ai_agent.AiAgentModel
+	var data aiAgentModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -104,14 +105,14 @@ func (r *aiAgentResource) Read(ctx context.Context, req resource.ReadRequest, re
 }
 
 func (r *aiAgentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data resource_ai_agent.AiAgentModel
+	var data aiAgentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	// Preserve AgentId (server-generated) from state.
-	var state resource_ai_agent.AiAgentModel
+	var state aiAgentModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -127,7 +128,7 @@ func (r *aiAgentResource) Update(ctx context.Context, req resource.UpdateRequest
 }
 
 func (r *aiAgentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var data resource_ai_agent.AiAgentModel
+	var data aiAgentModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -138,7 +139,7 @@ func (r *aiAgentResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 // ImportState imports an agent by its ID.
 func (r *aiAgentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	var data resource_ai_agent.AiAgentModel
+	var data aiAgentModel
 	data.AgentId = types.StringValue(req.ID)
 
 	resp.Diagnostics.Append(callAiAgentReadAPI(ctx, r, &data)...)
@@ -153,7 +154,7 @@ func (r *aiAgentResource) ImportState(ctx context.Context, req resource.ImportSt
 // API helpers
 // ---------------------------------------------------------------------------
 
-func callAiAgentCreateAPI(ctx context.Context, r *aiAgentResource, data *resource_ai_agent.AiAgentModel) (diags diag.Diagnostics) {
+func callAiAgentCreateAPI(ctx context.Context, r *aiAgentResource, data *aiAgentModel) (diags diag.Diagnostics) {
 	org := r.getOrg(data)
 
 	sdkReq := quantadmingo.NewCreateAIAgentRequest(
@@ -209,7 +210,8 @@ func callAiAgentCreateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 	if !data.GuardrailPreset.IsNull() && !data.GuardrailPreset.IsUnknown() {
 		sdkReq.SetGuardrailPreset(data.GuardrailPreset.ValueString())
 	}
-	diags.Append(applyAgentPoliciesAndMcp(ctx, data, sdkReq)...)
+	diags.Append(setResponseFormatBody(&sdkReq.AdditionalProperties, data.ResponseFormat, false)...)
+	diags.Append(applyAgentPoliciesAndMcp(ctx, &data.AiAgentModel, sdkReq)...)
 	if diags.HasError() {
 		return
 	}
@@ -228,7 +230,8 @@ func callAiAgentCreateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 
 	// Create response contains the created agent as a map — map it to state.
 	if sdkResp != nil && sdkResp.Agent != nil {
-		diags.Append(mapAiAgentFromMap(ctx, sdkResp.Agent, org, data)...)
+		diags.Append(mapAiAgentFromMap(ctx, sdkResp.Agent, org, &data.AiAgentModel)...)
+		data.ResponseFormat = responseFormatFromMap(sdkResp.Agent, data.ResponseFormat)
 	}
 
 	// Set computed Success/Message fields.
@@ -247,7 +250,7 @@ func callAiAgentCreateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 	return
 }
 
-func callAiAgentReadAPI(ctx context.Context, r *aiAgentResource, data *resource_ai_agent.AiAgentModel) (diags diag.Diagnostics) {
+func callAiAgentReadAPI(ctx context.Context, r *aiAgentResource, data *aiAgentModel) (diags diag.Diagnostics) {
 	org := r.getOrg(data)
 
 	sdkResp, httpResp, err := r.client.Instance.AIAgentsAPI.GetAIAgent(r.client.AuthContext, org, data.AgentId.ValueString()).Execute()
@@ -266,7 +269,8 @@ func callAiAgentReadAPI(ctx context.Context, r *aiAgentResource, data *resource_
 	}
 
 	if sdkResp != nil && sdkResp.Agent != nil {
-		diags.Append(mapAiAgentResponse(ctx, sdkResp.Agent, org, data)...)
+		diags.Append(mapAiAgentResponse(ctx, sdkResp.Agent, org, &data.AiAgentModel)...)
+		data.ResponseFormat = responseFormatFromRead(sdkResp.Agent, data.ResponseFormat)
 	}
 
 	data.Organisation = types.StringValue(org)
@@ -275,7 +279,7 @@ func callAiAgentReadAPI(ctx context.Context, r *aiAgentResource, data *resource_
 	return
 }
 
-func callAiAgentUpdateAPI(ctx context.Context, r *aiAgentResource, data *resource_ai_agent.AiAgentModel) (diags diag.Diagnostics) {
+func callAiAgentUpdateAPI(ctx context.Context, r *aiAgentResource, data *aiAgentModel) (diags diag.Diagnostics) {
 	org := r.getOrg(data)
 
 	sdkReq := quantadmingo.NewUpdateAIAgentRequest()
@@ -335,7 +339,9 @@ func callAiAgentUpdateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 	if !data.GuardrailPreset.IsNull() && !data.GuardrailPreset.IsUnknown() {
 		sdkReq.SetGuardrailPreset(data.GuardrailPreset.ValueString())
 	}
-	diags.Append(applyAgentPoliciesAndMcp(ctx, data, sdkReq)...)
+	// Always sent on update: null removes a format that was set.
+	diags.Append(setResponseFormatBody(&sdkReq.AdditionalProperties, data.ResponseFormat, true)...)
+	diags.Append(applyAgentPoliciesAndMcp(ctx, &data.AiAgentModel, sdkReq)...)
 	if diags.HasError() {
 		return
 	}
@@ -353,7 +359,8 @@ func callAiAgentUpdateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 	}
 
 	if sdkResp != nil && sdkResp.Agent != nil {
-		diags.Append(mapAiAgentFromMap(ctx, sdkResp.Agent, org, data)...)
+		diags.Append(mapAiAgentFromMap(ctx, sdkResp.Agent, org, &data.AiAgentModel)...)
+		data.ResponseFormat = responseFormatFromMap(sdkResp.Agent, data.ResponseFormat)
 	}
 
 	data.Organisation = types.StringValue(org)
@@ -362,7 +369,7 @@ func callAiAgentUpdateAPI(ctx context.Context, r *aiAgentResource, data *resourc
 	return
 }
 
-func callAiAgentDeleteAPI(ctx context.Context, r *aiAgentResource, data *resource_ai_agent.AiAgentModel) (diags diag.Diagnostics) {
+func callAiAgentDeleteAPI(ctx context.Context, r *aiAgentResource, data *aiAgentModel) (diags diag.Diagnostics) {
 	org := r.getOrg(data)
 
 	_, httpResp, err := r.client.Instance.AIAgentsAPI.DeleteAIAgent(r.client.AuthContext, org, data.AgentId.ValueString()).Execute()

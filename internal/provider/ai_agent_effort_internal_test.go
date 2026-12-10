@@ -38,12 +38,12 @@ func agentServer(t *testing.T, sent *map[string]any) *httptest.Server {
 	return srv
 }
 
-func agentPlan(effort types.String) resource_ai_agent.AiAgentModel {
-	return resource_ai_agent.AiAgentModel{
+func agentPlan(effort types.String) aiAgentModel {
+	return aiAgentModel{AiAgentModel: resource_ai_agent.AiAgentModel{
 		Name: types.StringValue("A"), Description: types.StringValue("d"), SystemPrompt: types.StringValue("p"),
 		ModelId: types.StringValue("anthropic.claude-opus-5-5"), Organisation: types.StringValue("test-org"),
 		ReasoningEffort: effort,
-	}
+	}}
 }
 
 func TestAiAgentCreateSendsAndStoresReasoningEffort(t *testing.T) {

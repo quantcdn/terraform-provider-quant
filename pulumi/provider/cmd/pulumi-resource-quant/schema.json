@@ -1310,6 +1310,10 @@
         },
         "quant:index/ApplicationDatabase:ApplicationDatabase": {
             "properties": {
+                "class": {
+                    "type": "string",
+                    "description": "The database class.\n"
+                },
                 "engine": {
                     "type": "string",
                     "description": "Database engine type (MySQL 8.4, Postgres)\n"
@@ -1317,6 +1321,10 @@
                 "instanceClass": {
                     "type": "string",
                     "description": "Database instance class\n"
+                },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only: the capacity ceiling in ACUs, in steps of 0.5.\n"
                 },
                 "multiAz": {
                     "type": "boolean",
@@ -1340,15 +1348,17 @@
                 },
                 "storageGb": {
                     "type": "integer",
-                    "description": "Allocated storage in GiB\n"
+                    "description": "Allocated storage in GiB. Storage autoscaling is on, up to 1000.\n"
                 }
             },
             "type": "object",
             "language": {
                 "nodejs": {
                     "requiredOutputs": [
+                        "class",
                         "engine",
                         "instanceClass",
+                        "maxAcu",
                         "multiAz",
                         "rdsInstanceEndpoint",
                         "rdsInstanceEngine",
@@ -4525,6 +4535,10 @@
                     "type": "string",
                     "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
                 },
+                "responseFormat": {
+                    "type": "string",
+                    "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
+                },
                 "success": {
                     "type": "boolean"
                 },
@@ -4631,6 +4645,10 @@
                     "type": "string",
                     "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
                 },
+                "responseFormat": {
+                    "type": "string",
+                    "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
+                },
                 "systemPrompt": {
                     "type": "string"
                 },
@@ -4723,6 +4741,10 @@
                     "reasoningEffort": {
                         "type": "string",
                         "description": "Reasoning effort (Anthropic effort). Must be one of the levels the model lists in capabilities.effortLevels. Unset uses the caller or model default."
+                    },
+                    "responseFormat": {
+                        "type": "string",
+                        "description": "The item output schema for orchestration runs, as a JSON string: `jsonencode({ type = \"json\", jsonSchema = { ... } })`. The API rejects unknown keys and any type other than \"json\". Remove the attribute to remove the format from the agent."
                     },
                     "success": {
                         "type": "boolean"
@@ -6012,7 +6034,7 @@
                 },
                 "database": {
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                    "description": "Optional database configuration"
+                    "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                 },
                 "deploymentInformations": {
                     "type": "array",
@@ -6114,7 +6136,7 @@
                 },
                 "database": {
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                    "description": "Optional database configuration"
+                    "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                 },
                 "environments": {
                     "type": "array",
@@ -6174,7 +6196,7 @@
                     },
                     "database": {
                         "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
-                        "description": "Optional database configuration"
+                        "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                     },
                     "deploymentInformations": {
                         "type": "array",
@@ -6252,27 +6274,39 @@
                 },
                 "applyImmediately": {
                     "type": "boolean",
-                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
                 },
                 "instanceClass": {
                     "type": "string",
-                    "description": "The instance class. If not set, the current class is kept."
+                    "description": "RDS instance only. The instance class. If not set, the current class is kept."
                 },
                 "instanceId": {
                     "type": "string",
                     "description": "The active database instance. It changes when a new database is promoted."
                 },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5."
+                },
+                "minAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
+                },
                 "multiAz": {
                     "type": "boolean",
-                    "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                    "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
                 },
                 "organisation": {
                     "type": "string",
                     "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
                 },
+                "secondsUntilAutoPause": {
+                    "type": "integer",
+                    "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                },
                 "storageGb": {
                     "type": "integer",
-                    "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                    "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
                 }
             },
             "required": [
@@ -6280,8 +6314,11 @@
                 "applyImmediately",
                 "instanceClass",
                 "instanceId",
+                "maxAcu",
+                "minAcu",
                 "multiAz",
                 "organisation",
+                "secondsUntilAutoPause",
                 "storageGb"
             ],
             "inputProperties": {
@@ -6291,23 +6328,35 @@
                 },
                 "applyImmediately": {
                     "type": "boolean",
-                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                    "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
                 },
                 "instanceClass": {
                     "type": "string",
-                    "description": "The instance class. If not set, the current class is kept."
+                    "description": "RDS instance only. The instance class. If not set, the current class is kept."
+                },
+                "maxAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5."
+                },
+                "minAcu": {
+                    "type": "number",
+                    "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
                 },
                 "multiAz": {
                     "type": "boolean",
-                    "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                    "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
                 },
                 "organisation": {
                     "type": "string",
                     "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
                 },
+                "secondsUntilAutoPause": {
+                    "type": "integer",
+                    "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                },
                 "storageGb": {
                     "type": "integer",
-                    "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                    "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
                 }
             },
             "requiredInputs": [
@@ -6322,27 +6371,39 @@
                     },
                     "applyImmediately": {
                         "type": "boolean",
-                        "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform."
+                        "description": "true (default): resize now. false: resize in the next maintenance window. The value is not stored on the platform. An Aurora Serverless cluster always resizes now."
                     },
                     "instanceClass": {
                         "type": "string",
-                        "description": "The instance class. If not set, the current class is kept."
+                        "description": "RDS instance only. The instance class. If not set, the current class is kept."
                     },
                     "instanceId": {
                         "type": "string",
                         "description": "The active database instance. It changes when a new database is promoted."
                     },
+                    "maxAcu": {
+                        "type": "number",
+                        "description": "aurora-serverless only. Steps of 0.5."
+                    },
+                    "minAcu": {
+                        "type": "number",
+                        "description": "aurora-serverless only. Steps of 0.5; 0 lets the cluster pause."
+                    },
                     "multiAz": {
                         "type": "boolean",
-                        "description": "Whether the database has a standby in a second availability zone. If not set, the current value is kept."
+                        "description": "RDS instance only. Whether the database has a standby in a second availability zone. If not set, the current value is kept."
                     },
                     "organisation": {
                         "type": "string",
                         "description": "The organisation machine name. Defaults to the provider organisation. A change replaces the resource."
                     },
+                    "secondsUntilAutoPause": {
+                        "type": "integer",
+                        "description": "Aurora Serverless only. The idle time in seconds, 300 to 86400, before a cluster with\u003cspan pulumi-lang-nodejs=\" minAcu \" pulumi-lang-dotnet=\" MinAcu \" pulumi-lang-go=\" minAcu \" pulumi-lang-python=\" min_acu \" pulumi-lang-yaml=\" minAcu \" pulumi-lang-java=\" minAcu \" pulumi-lang-hcl=\" min_acu \"\u003e minAcu \u003c/span\u003e0 pauses. If not set, the current value is kept."
+                    },
                     "storageGb": {
                         "type": "integer",
-                        "description": "Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
+                        "description": "RDS instance only. Allocated storage in GiB, 20 to 900. It grows only, by at least 10 %. Storage autoscaling is on, up to 1000. If not set, the current allocation is kept."
                     }
                 },
                 "type": "object"

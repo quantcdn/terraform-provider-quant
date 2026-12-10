@@ -85,7 +85,11 @@ var createOnlyApplicationAttrs = []string{"compose_definition", "database"}
 // ModifyPlan warns when a plan changes a create-only attribute of an existing
 // application: the change goes into the state and does nothing on the platform.
 func (r *applicationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	resp.Diagnostics.Append(validateDatabaseClass(ctx, req.Config)...)
+	if req.State.Raw.IsNull() {
 		return
 	}
 	for _, name := range createOnlyApplicationAttrs {
