@@ -123,11 +123,30 @@ type imageRefRead struct {
 
 // deploymentInfoRead maps SDK ApplicationDeploymentInformationInner → TF DeploymentInformationValue.
 type deploymentInfoRead struct {
-	CreatedAt         *string `tfsdk:"created_at"`
-	DeploymentId      *string `tfsdk:"deployment_id"`
-	ImageTag          *string `tfsdk:"image_tag"`
-	Status            *string `tfsdk:"status"`
-	TaskDefinitionArn *string `tfsdk:"task_definition_arn"`
+	CreatedAt          *string `tfsdk:"created_at"`
+	DeploymentId       *string `tfsdk:"deployment_id"`
+	ImageTag           *string `tfsdk:"image_tag"`
+	Status             *string `tfsdk:"status"`
+	TaskDefinitionArn  *string `tfsdk:"task_definition_arn"`
+	UpdatedAt          *string `tfsdk:"updated_at"`
+	RolloutState       *string `tfsdk:"rollout_state"`
+	RolloutStateReason *string `tfsdk:"rollout_state_reason"`
+	DesiredCount       *int64  `tfsdk:"desired_count"`
+	PendingCount       *int64  `tfsdk:"pending_count"`
+	RunningCount       *int64  `tfsdk:"running_count"`
+	FailedTasks        *int64  `tfsdk:"failed_tasks"`
+}
+
+// appEnvironmentRead maps SDK ApplicationEnvironmentsInner → TF EnvironmentsValue.
+type appEnvironmentRead struct {
+	EnvName          *string `tfsdk:"env_name"`
+	Status           *string `tfsdk:"status"`
+	DeploymentStatus *string `tfsdk:"deployment_status"`
+	DesiredCount     *int64  `tfsdk:"desired_count"`
+	RunningCount     *int64  `tfsdk:"running_count"`
+	CreationStatus   *string `tfsdk:"creation_status"`
+	CurrentStep      *string `tfsdk:"current_step"`
+	ErrorMessage     *string `tfsdk:"error_message"`
 }
 
 // containerImageRefRead maps SDK ContainerImageReference → nested object.
@@ -453,14 +472,54 @@ func buildAppDeploymentInformationList(ctx context.Context, deployments []quanta
 		attrTypes,
 		func(dep quantadmingo.ApplicationDeploymentInformationInner) any {
 			return deploymentInfoRead{
-				CreatedAt:         ptrTimeStr(dep.GetCreatedAtOk()),
-				DeploymentId:      ptrStr(dep.GetDeploymentIdOk()),
-				ImageTag:          ptrStr(dep.GetImageTagOk()),
-				Status:            ptrStr(dep.GetStatusOk()),
-				TaskDefinitionArn: ptrStr(dep.GetTaskDefinitionArnOk()),
+				CreatedAt:          ptrTimeStr(dep.GetCreatedAtOk()),
+				DeploymentId:       ptrStr(dep.GetDeploymentIdOk()),
+				ImageTag:           ptrStr(dep.GetImageTagOk()),
+				Status:             ptrStr(dep.GetStatusOk()),
+				TaskDefinitionArn:  ptrStr(dep.GetTaskDefinitionArnOk()),
+				UpdatedAt:          ptrTimeStr(dep.GetUpdatedAtOk()),
+				RolloutState:       ptrStr(dep.GetRolloutStateOk()),
+				RolloutStateReason: ptrStr(dep.GetRolloutStateReasonOk()),
+				DesiredCount:       ptrInt32AsInt64(dep.GetDesiredCountOk()),
+				PendingCount:       ptrInt32AsInt64(dep.GetPendingCountOk()),
+				RunningCount:       ptrInt32AsInt64(dep.GetRunningCountOk()),
+				FailedTasks:        ptrInt32AsInt64(dep.GetFailedTasksOk()),
 			}
 		},
 		resource_application.NewDeploymentInformationValue,
+	)
+}
+
+// buildAppEnvironmentsList builds the environments list that the list
+// applications route returns. The single read does not return it: null then.
+func buildAppEnvironmentsList(ctx context.Context, envs []quantadmingo.ApplicationEnvironmentsInner) (basetypes.ListValue, diag.Diagnostics) {
+	elemType := resource_application.EnvironmentsValue{}.Type(ctx)
+	if len(envs) == 0 {
+		return types.ListNull(elemType), nil
+	}
+	return buildCustomList(ctx, envs, elemType,
+		resource_application.EnvironmentsValue{}.AttributeTypes(ctx),
+		func(e quantadmingo.ApplicationEnvironmentsInner) any {
+			return appEnvironmentRead{
+				EnvName:          ptrStr(e.GetEnvNameOk()),
+				Status:           ptrStr(e.GetStatusOk()),
+				DeploymentStatus: ptrStr(e.GetDeploymentStatusOk()),
+				DesiredCount:     ptrInt32AsInt64(e.GetDesiredCountOk()),
+				RunningCount:     ptrInt32AsInt64(e.GetRunningCountOk()),
+				CreationStatus:   ptrStr(e.GetCreationStatusOk()),
+				CurrentStep:      ptrStr(e.GetCurrentStepOk()),
+				ErrorMessage:     ptrStr(e.GetErrorMessageOk()),
+			}
+		},
+		resource_application.NewEnvironmentsValue,
+	)
+}
+
+// buildAppSpotConfigurationValue builds the read-only spot_configuration.
+func buildAppSpotConfigurationValue(ctx context.Context, sc *quantadmingo.SpotConfiguration) (resource_application.SpotConfigurationValue, diag.Diagnostics) {
+	return resource_application.NewSpotConfigurationValue(
+		resource_application.SpotConfigurationValue{}.AttributeTypes(ctx),
+		map[string]attr.Value{"strategy": types.StringPointerValue(ptrStr(sc.GetStrategyOk()))},
 	)
 }
 

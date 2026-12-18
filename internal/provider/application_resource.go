@@ -351,164 +351,144 @@ func callApplicationReadAPI(ctx context.Context, r *applicationResource, data *r
 	}
 
 	org := r.getOrg(data)
-
 	app, resp, err := r.client.Instance.ApplicationsAPI.GetApplication(r.client.AuthContext, org, data.AppName.ValueString()).Execute()
 	if err != nil {
-		if resp != nil && resp.StatusCode == http.StatusNotFound {
-			diags.AddError(
-				"Application Not Found",
-				fmt.Sprintf("Application '%s' was not found in organization '%s'.", data.AppName.ValueString(), org),
-			)
-			return
-		}
-		var errMsg string
-		if resp != nil && resp.Body != nil {
-			body, readErr := io.ReadAll(resp.Body)
-			if readErr == nil {
-				errMsg = string(body)
-			}
-		}
-		if errMsg == "" {
-			errMsg = err.Error()
-		}
-		diags.AddError(
-			"Unable to read application",
-			fmt.Sprintf("Error: %s", errMsg),
-		)
+		diags.Append(applicationReadError(resp, err, data.AppName.ValueString(), org)...)
 		return
 	}
 
-	// --- Scalar fields ---
-	data.AppName = types.StringValue(app.GetAppName())
-	data.Organisation = types.StringValue(app.GetOrganisation())
+	diags.Append(setApplicationState(ctx, app, data)...)
+	return
+}
 
-	if app.HasStatus() {
-		data.Status = types.StringValue(app.GetStatus())
-	} else {
-		data.Status = types.StringNull()
+// applicationReadError turns a failed GetApplication call into a diagnostic.
+func applicationReadError(resp *http.Response, err error, appName, org string) (diags diag.Diagnostics) {
+	if resp != nil && resp.StatusCode == http.StatusNotFound {
+		diags.AddError(
+			"Application Not Found",
+			fmt.Sprintf("Application '%s' was not found in organization '%s'.", appName, org),
+		)
+		return
 	}
-
-	if app.HasRunningCount() {
-		data.RunningCount = types.Int64Value(int64(app.GetRunningCount()))
-	} else {
-		data.RunningCount = types.Int64Null()
-	}
-
-	if app.HasDesiredCount() {
-		data.DesiredCount = types.Int64Value(int64(app.GetDesiredCount()))
-	} else {
-		data.DesiredCount = types.Int64Null()
-	}
-
-	data.MinCapacity = keptCapacity(app.MinCapacity.Get(), data.MinCapacity)
-	data.MaxCapacity = keptCapacity(app.MaxCapacity.Get(), data.MaxCapacity)
-
-	// --- ContainerNames ---
-	if app.HasContainerNames() {
-		names := app.GetContainerNames()
-		namesList, d := types.ListValueFrom(ctx, types.StringType, names)
-		diags.Append(d...)
-		data.ContainerNames = namesList
-	} else {
-		data.ContainerNames = types.ListNull(types.StringType)
-	}
-
-	// --- ComposeDefinition ---
-	if app.HasComposeDefinition() {
-		compose := app.GetComposeDefinition()
-		cd, d := buildAppComposeDefinitionValue(ctx, &compose)
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.ComposeDefinition = cd
+	errMsg := err.Error()
+	if resp != nil && resp.Body != nil {
+		if body, readErr := io.ReadAll(resp.Body); readErr == nil && len(body) > 0 {
+			errMsg = string(body)
 		}
-	} else {
-		data.ComposeDefinition = keptComposeDefinition(ctx, data.ComposeDefinition)
 	}
+	diags.AddError("Unable to read application", fmt.Sprintf("Error: %s", errMsg))
+	return
+}
 
-	// --- Database ---
-	if dbPtr, ok := app.GetDatabaseOk(); ok && dbPtr != nil {
-		db, d := buildAppDatabaseValue(ctx, dbPtr)
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.Database = db
-		}
-	} else {
-		data.Database = keptDatabase(ctx, data.Database)
-	}
+// setApplicationState writes an API Application into the model. Every
+// Computed attribute MUST be set on every read, or it stays unknown after
+// apply and the Pulumi bridge panics with
+// "rawStateDeltaHelper cannot process unknown PropertyValue values".
+func setApplicationState(ctx context.Context, app *quantadmingo.Application, data *resource_application.ApplicationModel) diag.Diagnostics {
+	setApplicationScalars(app, data)
+	diags := setApplicationStringLists(ctx, app, data)
+	diags.Append(setApplicationObjects(ctx, app, data)...)
+	diags.Append(setApplicationObjectLists(ctx, app, data)...)
 
-	// --- Filesystem ---
-	if fsPtr, ok := app.GetFilesystemOk(); ok && fsPtr != nil {
-		fs, d := buildAppFilesystemValue(ctx, fsPtr)
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.Filesystem = fs
-		}
-	} else {
-		data.Filesystem = resource_application.NewFilesystemValueNull()
-	}
-
-	// --- Cache ---
-	// `cache` is Computed. It MUST be set on every read, or it stays unknown
-	// after apply and the Pulumi bridge panics with
-	// "rawStateDeltaHelper cannot process unknown PropertyValue values".
-	if cachePtr, ok := app.GetCacheOk(); ok && cachePtr != nil {
-		cv, d := buildAppCacheValue(ctx, cachePtr)
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.Cache = cv
-		}
-	} else {
-		data.Cache = resource_application.NewCacheValueNull()
-	}
-
-	// --- ImageReference ---
-	if irPtr, ok := app.GetImageReferenceOk(); ok && irPtr != nil {
-		ir, d := buildAppImageReferenceValue(ctx, irPtr)
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.ImageReference = ir
-		}
-	} else {
-		data.ImageReference = resource_application.NewImageReferenceValueNull()
-	}
-
-	// --- DeploymentInformation ---
-	if app.HasDeploymentInformation() {
-		depList, d := buildAppDeploymentInformationList(ctx, app.GetDeploymentInformation())
-		diags.Append(d...)
-		if !diags.HasError() {
-			data.DeploymentInformation = depList
-		}
-	} else {
-		data.DeploymentInformation = types.ListNull(resource_application.DeploymentInformationValue{}.Type(ctx))
-	}
-
-	// --- EnvironmentNames ---
-	// The API returns environment names as a flat string list.
-	if app.HasEnvironmentNames() {
-		names := app.GetEnvironmentNames()
-		namesList, d := types.ListValueFrom(ctx, types.StringType, names)
-		diags.Append(d...)
-		data.EnvironmentNames = namesList
-	} else {
-		data.EnvironmentNames = types.ListNull(types.StringType)
-	}
-
-	// --- Environment (env vars) ---
-	// The Application GET response does not return environment variables.
-	// Preserve current state if known; otherwise null.
+	// The Application GET response does not return environment variables or
+	// a self-link. Keep the current state if known; otherwise null.
 	if data.Environment.IsUnknown() {
 		data.Environment = types.ListNull(resource_application.EnvironmentValue{}.Type(ctx))
 	}
-
-	// --- Application (self-link / computed ID) ---
 	if data.Application.IsUnknown() {
 		data.Application = types.StringNull()
 	}
 
 	diags.Append(setApplicationMetadataState(ctx, app, data)...)
+	return diags
+}
 
-	return
+func setApplicationScalars(app *quantadmingo.Application, data *resource_application.ApplicationModel) {
+	data.AppName = types.StringValue(app.GetAppName())
+	data.Organisation = types.StringValue(app.GetOrganisation())
+	data.Status = types.StringPointerValue(ptrStr(app.GetStatusOk()))
+	data.DeploymentStatus = types.StringPointerValue(ptrStr(app.GetDeploymentStatusOk()))
+	data.CreationStatus = types.StringPointerValue(ptrStr(app.GetCreationStatusOk()))
+	data.CurrentStep = types.StringPointerValue(ptrStr(app.GetCurrentStepOk()))
+	data.ErrorMessage = types.StringPointerValue(ptrStr(app.GetErrorMessageOk()))
+	data.DatabaseEndpoint = types.StringPointerValue(ptrStr(app.GetDatabaseEndpointOk()))
+	data.FilesystemId = types.StringPointerValue(ptrStr(app.GetFilesystemIdOk()))
+	data.RunningCount = types.Int64PointerValue(ptrInt32AsInt64(app.GetRunningCountOk()))
+	data.DesiredCount = types.Int64PointerValue(ptrInt32AsInt64(app.GetDesiredCountOk()))
+	// Deprecated in the API: not returned here, so keptCapacity keeps the
+	// configured value. Read in case an older API still sends it.
+	data.MinCapacity = keptCapacity(app.MinCapacity.Get(), data.MinCapacity) //nolint:staticcheck // see above
+	data.MaxCapacity = keptCapacity(app.MaxCapacity.Get(), data.MaxCapacity) //nolint:staticcheck // see above
+}
+
+func setApplicationStringLists(ctx context.Context, app *quantadmingo.Application, data *resource_application.ApplicationModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	var d diag.Diagnostics
+	data.ContainerNames, d = stringListOrNull(ctx, app.ContainerNames)
+	diags.Append(d...)
+	// Deprecated in the API and in the schema; null unless an older API sends it.
+	data.EnvironmentNames, d = stringListOrNull(ctx, app.EnvironmentNames) //nolint:staticcheck // see above
+	diags.Append(d...)
+	data.CompletedSteps, d = stringListOrNull(ctx, app.CompletedSteps)
+	diags.Append(d...)
+	return diags
+}
+
+// stringListOrNull is the list for state: null when the API omits it.
+func stringListOrNull(ctx context.Context, items []string) (types.List, diag.Diagnostics) {
+	if items == nil {
+		return types.ListNull(types.StringType), nil
+	}
+	return types.ListValueFrom(ctx, types.StringType, items)
+}
+
+// setApplicationObjects sets the nested objects. get-app-details returns
+// neither composeDefinition nor database (create inputs), so Read keeps the
+// configured value for those two (application_kept_fields.go).
+func setApplicationObjects(ctx context.Context, app *quantadmingo.Application, data *resource_application.ApplicationModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	cd, ok := app.GetComposeDefinitionOk()
+	diags.Append(setNestedValue(ctx, cd, ok, buildAppComposeDefinitionValue, keptComposeDefinition(ctx, data.ComposeDefinition), &data.ComposeDefinition)...)
+	db, ok := app.GetDatabaseOk()
+	diags.Append(setNestedValue(ctx, db, ok, buildAppDatabaseValue, keptDatabase(ctx, data.Database), &data.Database)...)
+	fs, ok := app.GetFilesystemOk()
+	diags.Append(setNestedValue(ctx, fs, ok, buildAppFilesystemValue, resource_application.NewFilesystemValueNull(), &data.Filesystem)...)
+	cache, ok := app.GetCacheOk()
+	diags.Append(setNestedValue(ctx, cache, ok, buildAppCacheValue, resource_application.NewCacheValueNull(), &data.Cache)...)
+	ir, ok := app.GetImageReferenceOk()
+	diags.Append(setNestedValue(ctx, ir, ok, buildAppImageReferenceValue, resource_application.NewImageReferenceValueNull(), &data.ImageReference)...)
+	sc, ok := app.GetSpotConfigurationOk()
+	diags.Append(setNestedValue(ctx, sc, ok, buildAppSpotConfigurationValue, resource_application.NewSpotConfigurationValueNull(), &data.SpotConfiguration)...)
+	return diags
+}
+
+// setNestedValue sets dst from an optional API object: the built value, or
+// absent when the API omits the object. On a build error dst does not change.
+func setNestedValue[S any, V any](ctx context.Context, src *S, ok bool, build func(context.Context, *S) (V, diag.Diagnostics), absent V, dst *V) diag.Diagnostics {
+	if !ok || src == nil {
+		*dst = absent
+		return nil
+	}
+	v, diags := build(ctx, src)
+	if !diags.HasError() {
+		*dst = v
+	}
+	return diags
+}
+
+func setApplicationObjectLists(ctx context.Context, app *quantadmingo.Application, data *resource_application.ApplicationModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	deps, d := buildAppDeploymentInformationList(ctx, app.DeploymentInformation)
+	diags.Append(d...)
+	if !d.HasError() {
+		data.DeploymentInformation = deps
+	}
+	envs, d := buildAppEnvironmentsList(ctx, app.Environments)
+	diags.Append(d...)
+	if !d.HasError() {
+		data.Environments = envs
+	}
+	return diags
 }
 
 // nullifyUnknownAttrValue is kept for potential future use.

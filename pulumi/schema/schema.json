@@ -1320,7 +1320,7 @@
                 },
                 "instanceClass": {
                     "type": "string",
-                    "description": "Database instance class\n"
+                    "description": "Database instance class. Burstable db.t4g.micro to db.t4g.2xlarge, or dedicated-CPU db.m7g.large, db.m7g.xlarge, db.m7g.2xlarge.\n"
                 },
                 "maxAcu": {
                     "type": "number",
@@ -1377,19 +1377,50 @@
                 },
                 "deploymentId": {
                     "type": "string",
-                    "description": "Deployment identifier\n"
+                    "description": "Deprecated: not returned\n",
+                    "deprecationMessage": "This attribute is deprecated."
+                },
+                "desiredCount": {
+                    "type": "integer",
+                    "description": "Tasks the deployment wants\n"
+                },
+                "failedTasks": {
+                    "type": "integer",
+                    "description": "Tasks that failed to start\n"
                 },
                 "imageTag": {
                     "type": "string",
-                    "description": "Image tag deployed\n"
+                    "description": "Deprecated: not returned\n",
+                    "deprecationMessage": "This attribute is deprecated."
+                },
+                "pendingCount": {
+                    "type": "integer",
+                    "description": "Tasks that are starting\n"
+                },
+                "rolloutState": {
+                    "type": "string",
+                    "description": "IN_PROGRESS, COMPLETED or FAILED\n"
+                },
+                "rolloutStateReason": {
+                    "type": "string",
+                    "description": "Why the rollout is in its state\n"
+                },
+                "runningCount": {
+                    "type": "integer",
+                    "description": "Tasks that run\n"
                 },
                 "status": {
                     "type": "string",
-                    "description": "Deployment status\n"
+                    "description": "Deployment status: PRIMARY, ACTIVE or INACTIVE\n"
                 },
                 "taskDefinitionArn": {
                     "type": "string",
-                    "description": "Task definition ARN used\n"
+                    "description": "Deprecated: not returned\n",
+                    "deprecationMessage": "This attribute is deprecated."
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "description": "Last change to the deployment\n"
                 }
             },
             "type": "object",
@@ -1398,30 +1429,67 @@
                     "requiredOutputs": [
                         "createdAt",
                         "deploymentId",
+                        "desiredCount",
+                        "failedTasks",
                         "imageTag",
+                        "pendingCount",
+                        "rolloutState",
+                        "rolloutStateReason",
+                        "runningCount",
                         "status",
-                        "taskDefinitionArn"
+                        "taskDefinitionArn",
+                        "updatedAt"
                     ]
                 }
             }
         },
         "quant:index/ApplicationEnvironment:ApplicationEnvironment": {
             "properties": {
-                "name": {
+                "creationStatus": {
                     "type": "string",
-                    "description": "Environment variable name\n"
+                    "description": "Present while the environment is created, and after a failed create\n"
                 },
-                "value": {
+                "currentStep": {
                     "type": "string",
-                    "description": "Environment variable value\n"
+                    "description": "The create step in progress\n"
+                },
+                "deploymentStatus": {
+                    "type": "string",
+                    "description": "COMPLETED, IN_PROGRESS, FAILED or CREATING\n"
+                },
+                "desiredCount": {
+                    "type": "integer",
+                    "description": "Desired task count\n"
+                },
+                "envName": {
+                    "type": "string",
+                    "description": "Environment name\n"
+                },
+                "errorMessage": {
+                    "type": "string",
+                    "description": "Why the create failed\n"
+                },
+                "runningCount": {
+                    "type": "integer",
+                    "description": "Running task count\n"
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Service status, or CREATING or FAILED while the environment is created\n"
                 }
             },
             "type": "object",
             "language": {
                 "nodejs": {
                     "requiredOutputs": [
-                        "name",
-                        "value"
+                        "creationStatus",
+                        "currentStep",
+                        "deploymentStatus",
+                        "desiredCount",
+                        "envName",
+                        "errorMessage",
+                        "runningCount",
+                        "status"
                     ]
                 }
             }
@@ -1469,6 +1537,22 @@
                     "requiredOutputs": [
                         "identifier",
                         "type"
+                    ]
+                }
+            }
+        },
+        "quant:index/ApplicationSpotConfiguration:ApplicationSpotConfiguration": {
+            "properties": {
+                "strategy": {
+                    "type": "string",
+                    "description": "Spot instance strategy. 'off' = On-Demand only (highest reliability, no savings). 'spot-only' = 100% Spot instances (~70% savings, default for non-prod). 'mixed-safe' = 50% Spot instances (~35% savings, requires multiple instances). 'mixed-aggressive' = 80% Spot instances (~56% savings, requires multiple instances).\n"
+                }
+            },
+            "type": "object",
+            "language": {
+                "nodejs": {
+                    "requiredOutputs": [
+                        "strategy"
                     ]
                 }
             }
@@ -6022,6 +6106,13 @@
                     "$ref": "#/types/quant:index/ApplicationCache:ApplicationCache",
                     "description": "Managed Valkey cache configuration"
                 },
+                "completedSteps": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Single read: the create steps that are complete."
+                },
                 "composeDefinition": {
                     "$ref": "#/types/quant:index/ApplicationComposeDefinition:ApplicationComposeDefinition"
                 },
@@ -6032,38 +6123,70 @@
                     },
                     "description": "List of container names"
                 },
+                "creationStatus": {
+                    "type": "string",
+                    "description": "Single read: present while the application is created, and after a failed create."
+                },
+                "currentStep": {
+                    "type": "string",
+                    "description": "Single read: the create step in progress, while creationStatus is creating."
+                },
                 "database": {
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
                     "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
+                },
+                "databaseEndpoint": {
+                    "type": "string",
+                    "description": "Single read: the endpoint address of the active database instance. Absent when the application has no database."
                 },
                 "deploymentInformations": {
                     "type": "array",
                     "items": {
                         "$ref": "#/types/quant:index/ApplicationDeploymentInformation:ApplicationDeploymentInformation"
                     },
-                    "description": "Deployment history"
+                    "description": "Single read: the deployments of the production service, newest first"
+                },
+                "deploymentStatus": {
+                    "type": "string",
+                    "description": "Single read: the state of the latest production deployment."
                 },
                 "desiredCount": {
                     "type": "integer",
-                    "description": "Desired task count"
+                    "description": "Single read: desired task count of the production service"
                 },
-                "environmentNames": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "description": "List of environment names (read-only)"
-                },
-                "environments": {
+                "environment": {
                     "type": "array",
                     "items": {
                         "$ref": "#/types/quant:index/ApplicationEnvironment:ApplicationEnvironment"
                     },
                     "description": "Optional. Initial environment variables for the production environment."
                 },
+                "environmentNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Deprecated: the API does not return this list. Read environments on the list response.",
+                    "deprecationMessage": "This attribute is deprecated."
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/types/quant:index/ApplicationEnvironment:ApplicationEnvironment"
+                    },
+                    "description": "List response: a summary of each environment"
+                },
+                "errorMessage": {
+                    "type": "string",
+                    "description": "Single read: why the create failed, when creationStatus is failed."
+                },
                 "filesystem": {
                     "$ref": "#/types/quant:index/ApplicationFilesystem:ApplicationFilesystem",
                     "description": "Optional filesystem configuration"
+                },
+                "filesystemId": {
+                    "type": "string",
+                    "description": "Single read: the shared filesystem ID. Absent or null when the application has no filesystem."
                 },
                 "imageReference": {
                     "$ref": "#/types/quant:index/ApplicationImageReference:ApplicationImageReference",
@@ -6094,25 +6217,37 @@
                 },
                 "runningCount": {
                     "type": "integer",
-                    "description": "Currently running task count"
+                    "description": "Single read: running task count of the production service"
+                },
+                "spotConfiguration": {
+                    "$ref": "#/types/quant:index/ApplicationSpotConfiguration:ApplicationSpotConfiguration",
+                    "description": "Spot instance strategy configuration for controlling cost vs reliability. Spot instances provide significant cost savings (~70%) but may be interrupted by the cloud provider. Available for non-production environments."
                 },
                 "status": {
                     "type": "string",
-                    "description": "Application status"
+                    "description": "Single read: the status of the production service (for example ACTIVE), or CREATING or FAILED while the application is created."
                 }
             },
             "required": [
                 "appName",
                 "application",
                 "cache",
+                "completedSteps",
                 "composeDefinition",
                 "containerNames",
+                "creationStatus",
+                "currentStep",
                 "database",
+                "databaseEndpoint",
                 "deploymentInformations",
+                "deploymentStatus",
                 "desiredCount",
-                "environments",
+                "environment",
                 "environmentNames",
+                "environments",
+                "errorMessage",
                 "filesystem",
+                "filesystemId",
                 "imageReference",
                 "maxCapacity",
                 "metadata",
@@ -6120,6 +6255,7 @@
                 "minCapacity",
                 "organisation",
                 "runningCount",
+                "spotConfiguration",
                 "status"
             ],
             "inputProperties": {
@@ -6138,7 +6274,7 @@
                     "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
                     "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
                 },
-                "environments": {
+                "environment": {
                     "type": "array",
                     "items": {
                         "$ref": "#/types/quant:index/ApplicationEnvironment:ApplicationEnvironment"
@@ -6184,6 +6320,13 @@
                         "$ref": "#/types/quant:index/ApplicationCache:ApplicationCache",
                         "description": "Managed Valkey cache configuration"
                     },
+                    "completedSteps": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Single read: the create steps that are complete."
+                    },
                     "composeDefinition": {
                         "$ref": "#/types/quant:index/ApplicationComposeDefinition:ApplicationComposeDefinition"
                     },
@@ -6194,38 +6337,70 @@
                         },
                         "description": "List of container names"
                     },
+                    "creationStatus": {
+                        "type": "string",
+                        "description": "Single read: present while the application is created, and after a failed create."
+                    },
+                    "currentStep": {
+                        "type": "string",
+                        "description": "Single read: the create step in progress, while creationStatus is creating."
+                    },
                     "database": {
                         "$ref": "#/types/quant:index/ApplicationDatabase:ApplicationDatabase",
                         "description": "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it."
+                    },
+                    "databaseEndpoint": {
+                        "type": "string",
+                        "description": "Single read: the endpoint address of the active database instance. Absent when the application has no database."
                     },
                     "deploymentInformations": {
                         "type": "array",
                         "items": {
                             "$ref": "#/types/quant:index/ApplicationDeploymentInformation:ApplicationDeploymentInformation"
                         },
-                        "description": "Deployment history"
+                        "description": "Single read: the deployments of the production service, newest first"
+                    },
+                    "deploymentStatus": {
+                        "type": "string",
+                        "description": "Single read: the state of the latest production deployment."
                     },
                     "desiredCount": {
                         "type": "integer",
-                        "description": "Desired task count"
+                        "description": "Single read: desired task count of the production service"
                     },
-                    "environmentNames": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        },
-                        "description": "List of environment names (read-only)"
-                    },
-                    "environments": {
+                    "environment": {
                         "type": "array",
                         "items": {
                             "$ref": "#/types/quant:index/ApplicationEnvironment:ApplicationEnvironment"
                         },
                         "description": "Optional. Initial environment variables for the production environment."
                     },
+                    "environmentNames": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Deprecated: the API does not return this list. Read environments on the list response.",
+                        "deprecationMessage": "This attribute is deprecated."
+                    },
+                    "environments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/types/quant:index/ApplicationEnvironment:ApplicationEnvironment"
+                        },
+                        "description": "List response: a summary of each environment"
+                    },
+                    "errorMessage": {
+                        "type": "string",
+                        "description": "Single read: why the create failed, when creationStatus is failed."
+                    },
                     "filesystem": {
                         "$ref": "#/types/quant:index/ApplicationFilesystem:ApplicationFilesystem",
                         "description": "Optional filesystem configuration"
+                    },
+                    "filesystemId": {
+                        "type": "string",
+                        "description": "Single read: the shared filesystem ID. Absent or null when the application has no filesystem."
                     },
                     "imageReference": {
                         "$ref": "#/types/quant:index/ApplicationImageReference:ApplicationImageReference",
@@ -6256,11 +6431,15 @@
                     },
                     "runningCount": {
                         "type": "integer",
-                        "description": "Currently running task count"
+                        "description": "Single read: running task count of the production service"
+                    },
+                    "spotConfiguration": {
+                        "$ref": "#/types/quant:index/ApplicationSpotConfiguration:ApplicationSpotConfiguration",
+                        "description": "Spot instance strategy configuration for controlling cost vs reliability. Spot instances provide significant cost savings (~70%) but may be interrupted by the cloud provider. Available for non-production environments."
                     },
                     "status": {
                         "type": "string",
-                        "description": "Application status"
+                        "description": "Single read: the status of the production service (for example ACTIVE), or CREATING or FAILED while the application is created."
                     }
                 },
                 "type": "object"

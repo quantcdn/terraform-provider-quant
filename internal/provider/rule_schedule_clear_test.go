@@ -8,8 +8,9 @@ import (
 	quantadmingo "github.com/quantcdn/quant-admin-go/v4"
 )
 
-// Both request shapes send "schedule":null: the nullable one (redirect) and
-// the allOf ones without SetScheduleNil (auth, bot challenge, header, serve static).
+// Every request shape sends "schedule":null: the plain ones (redirect, proxy)
+// and the allOf ones (auth, bot challenge, header, serve static, error page),
+// which had no SetScheduleNil before quant-admin-go v4.41.1.
 func TestClearRuleSchedule_SendsNull(t *testing.T) {
 	reqs := map[string]ruleScheduleRequest{
 		"redirect":      quantadmingo.NewV2RuleRedirectRequestWithDefaults(),
@@ -18,6 +19,7 @@ func TestClearRuleSchedule_SendsNull(t *testing.T) {
 		"bot_challenge": quantadmingo.NewV2RuleBotChallengeRequestWithDefaults(),
 		"header":        quantadmingo.NewV2RuleHeaderRequestWithDefaults(),
 		"serve_static":  quantadmingo.NewV2RuleServeStaticRequestWithDefaults(),
+		"error_page":    quantadmingo.NewV2RuleErrorPageRequestWithDefaults(),
 	}
 	for name, req := range reqs {
 		clearRuleSchedule(req)

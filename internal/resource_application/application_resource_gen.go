@@ -64,6 +64,12 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 				Description:         "Managed Valkey cache configuration",
 				MarkdownDescription: "Managed Valkey cache configuration",
 			},
+			"completed_steps": schema.ListAttribute{
+				ElementType:         types.StringType,
+				Computed:            true,
+				Description:         "Single read: the create steps that are complete.",
+				MarkdownDescription: "Single read: the create steps that are complete.",
+			},
 			"compose_definition": schema.SingleNestedAttribute{
 				Attributes: map[string]schema.Attribute{
 					"architecture": schema.StringAttribute{
@@ -513,6 +519,16 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 				Description:         "List of container names",
 				MarkdownDescription: "List of container names",
 			},
+			"creation_status": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: present while the application is created, and after a failed create.",
+				MarkdownDescription: "Single read: present while the application is created, and after a failed create.",
+			},
+			"current_step": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: the create step in progress, while creationStatus is creating.",
+				MarkdownDescription: "Single read: the create step in progress, while creationStatus is creating.",
+			},
 			"database": schema.SingleNestedAttribute{
 				Attributes: map[string]schema.Attribute{
 					"class": schema.StringAttribute{
@@ -544,8 +560,8 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 					"instance_class": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						Description:         "Database instance class",
-						MarkdownDescription: "Database instance class",
+						Description:         "Database instance class. Burstable db.t4g.micro to db.t4g.2xlarge, or dedicated-CPU db.m7g.large, db.m7g.xlarge, db.m7g.2xlarge.",
+						MarkdownDescription: "Database instance class. Burstable db.t4g.micro to db.t4g.2xlarge, or dedicated-CPU db.m7g.large, db.m7g.xlarge, db.m7g.2xlarge.",
 						Default:             stringdefault.StaticString("db.t4g.micro"),
 					},
 					"max_acu": schema.NumberAttribute{
@@ -602,6 +618,11 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 				Description:         "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it.",
 				MarkdownDescription: "Optional database configuration. class rds-instance (default): an RDS instance sized by instanceClass, storageGb, multiAz. class aurora-serverless: one Aurora Serverless v2 cluster shared by all the application's environments; it scales from 0 ACU (pauses after 300 s idle) to maxAcu, and instanceClass, storageGb and multiAz do not apply. The first connection after a pause takes some seconds: the app must retry it.",
 			},
+			"database_endpoint": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: the endpoint address of the active database instance. Absent when the application has no database.",
+				MarkdownDescription: "Single read: the endpoint address of the active database instance. Absent when the application has no database.",
+			},
 			"deployment_information": schema.ListNestedAttribute{
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -612,23 +633,61 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 						},
 						"deployment_id": schema.StringAttribute{
 							Computed:            true,
-							Description:         "Deployment identifier",
-							MarkdownDescription: "Deployment identifier",
+							Description:         "Deprecated: not returned",
+							MarkdownDescription: "Deprecated: not returned",
+							DeprecationMessage:  "This attribute is deprecated.",
+						},
+						"desired_count": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Tasks the deployment wants",
+							MarkdownDescription: "Tasks the deployment wants",
+						},
+						"failed_tasks": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Tasks that failed to start",
+							MarkdownDescription: "Tasks that failed to start",
 						},
 						"image_tag": schema.StringAttribute{
 							Computed:            true,
-							Description:         "Image tag deployed",
-							MarkdownDescription: "Image tag deployed",
+							Description:         "Deprecated: not returned",
+							MarkdownDescription: "Deprecated: not returned",
+							DeprecationMessage:  "This attribute is deprecated.",
+						},
+						"pending_count": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Tasks that are starting",
+							MarkdownDescription: "Tasks that are starting",
+						},
+						"rollout_state": schema.StringAttribute{
+							Computed:            true,
+							Description:         "IN_PROGRESS, COMPLETED or FAILED",
+							MarkdownDescription: "IN_PROGRESS, COMPLETED or FAILED",
+						},
+						"rollout_state_reason": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Why the rollout is in its state",
+							MarkdownDescription: "Why the rollout is in its state",
+						},
+						"running_count": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Tasks that run",
+							MarkdownDescription: "Tasks that run",
 						},
 						"status": schema.StringAttribute{
 							Computed:            true,
-							Description:         "Deployment status",
-							MarkdownDescription: "Deployment status",
+							Description:         "Deployment status: PRIMARY, ACTIVE or INACTIVE",
+							MarkdownDescription: "Deployment status: PRIMARY, ACTIVE or INACTIVE",
 						},
 						"task_definition_arn": schema.StringAttribute{
 							Computed:            true,
-							Description:         "Task definition ARN used",
-							MarkdownDescription: "Task definition ARN used",
+							Description:         "Deprecated: not returned",
+							MarkdownDescription: "Deprecated: not returned",
+							DeprecationMessage:  "This attribute is deprecated.",
+						},
+						"updated_at": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Last change to the deployment",
+							MarkdownDescription: "Last change to the deployment",
 						},
 					},
 					CustomType: DeploymentInformationType{
@@ -638,13 +697,18 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 					},
 				},
 				Computed:            true,
-				Description:         "Deployment history",
-				MarkdownDescription: "Deployment history",
+				Description:         "Single read: the deployments of the production service, newest first",
+				MarkdownDescription: "Single read: the deployments of the production service, newest first",
+			},
+			"deployment_status": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: the state of the latest production deployment.",
+				MarkdownDescription: "Single read: the state of the latest production deployment.",
 			},
 			"desired_count": schema.Int64Attribute{
 				Computed:            true,
-				Description:         "Desired task count",
-				MarkdownDescription: "Desired task count",
+				Description:         "Single read: desired task count of the production service",
+				MarkdownDescription: "Single read: desired task count of the production service",
 			},
 			"environment": schema.ListNestedAttribute{
 				NestedObject: schema.NestedAttributeObject{
@@ -676,8 +740,68 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 			"environment_names": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Computed:            true,
-				Description:         "List of environment names (read-only)",
-				MarkdownDescription: "List of environment names (read-only)",
+				Description:         "Deprecated: the API does not return this list. Read environments on the list response.",
+				MarkdownDescription: "Deprecated: the API does not return this list. Read environments on the list response.",
+				DeprecationMessage:  "This attribute is deprecated.",
+			},
+			"environments": schema.ListNestedAttribute{
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"creation_status": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Present while the environment is created, and after a failed create",
+							MarkdownDescription: "Present while the environment is created, and after a failed create",
+						},
+						"current_step": schema.StringAttribute{
+							Computed:            true,
+							Description:         "The create step in progress",
+							MarkdownDescription: "The create step in progress",
+						},
+						"deployment_status": schema.StringAttribute{
+							Computed:            true,
+							Description:         "COMPLETED, IN_PROGRESS, FAILED or CREATING",
+							MarkdownDescription: "COMPLETED, IN_PROGRESS, FAILED or CREATING",
+						},
+						"desired_count": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Desired task count",
+							MarkdownDescription: "Desired task count",
+						},
+						"env_name": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Environment name",
+							MarkdownDescription: "Environment name",
+						},
+						"error_message": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Why the create failed",
+							MarkdownDescription: "Why the create failed",
+						},
+						"running_count": schema.Int64Attribute{
+							Computed:            true,
+							Description:         "Running task count",
+							MarkdownDescription: "Running task count",
+						},
+						"status": schema.StringAttribute{
+							Computed:            true,
+							Description:         "Service status, or CREATING or FAILED while the environment is created",
+							MarkdownDescription: "Service status, or CREATING or FAILED while the environment is created",
+						},
+					},
+					CustomType: EnvironmentsType{
+						ObjectType: types.ObjectType{
+							AttrTypes: EnvironmentsValue{}.AttributeTypes(ctx),
+						},
+					},
+				},
+				Computed:            true,
+				Description:         "List response: a summary of each environment",
+				MarkdownDescription: "List response: a summary of each environment",
+			},
+			"error_message": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: why the create failed, when creationStatus is failed.",
+				MarkdownDescription: "Single read: why the create failed, when creationStatus is failed.",
 			},
 			"filesystem": schema.SingleNestedAttribute{
 				Attributes: map[string]schema.Attribute{
@@ -710,6 +834,11 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 				Computed:            true,
 				Description:         "Optional filesystem configuration",
 				MarkdownDescription: "Optional filesystem configuration",
+			},
+			"filesystem_id": schema.StringAttribute{
+				Computed:            true,
+				Description:         "Single read: the shared filesystem ID. Absent or null when the application has no filesystem.",
+				MarkdownDescription: "Single read: the shared filesystem ID. Absent or null when the application has no filesystem.",
 			},
 			"image_reference": schema.SingleNestedAttribute{
 				Attributes: map[string]schema.Attribute{
@@ -769,13 +898,31 @@ func ApplicationResourceSchema(ctx context.Context) schema.Schema {
 			},
 			"running_count": schema.Int64Attribute{
 				Computed:            true,
-				Description:         "Currently running task count",
-				MarkdownDescription: "Currently running task count",
+				Description:         "Single read: running task count of the production service",
+				MarkdownDescription: "Single read: running task count of the production service",
+			},
+			"spot_configuration": schema.SingleNestedAttribute{
+				Attributes: map[string]schema.Attribute{
+					"strategy": schema.StringAttribute{
+						Computed:            true,
+						Description:         "Spot instance strategy. 'off' = On-Demand only (highest reliability, no savings). 'spot-only' = 100% Spot instances (~70% savings, default for non-prod). 'mixed-safe' = 50% Spot instances (~35% savings, requires multiple instances). 'mixed-aggressive' = 80% Spot instances (~56% savings, requires multiple instances).",
+						MarkdownDescription: "Spot instance strategy. 'off' = On-Demand only (highest reliability, no savings). 'spot-only' = 100% Spot instances (~70% savings, default for non-prod). 'mixed-safe' = 50% Spot instances (~35% savings, requires multiple instances). 'mixed-aggressive' = 80% Spot instances (~56% savings, requires multiple instances).",
+						Default:             stringdefault.StaticString("spot-only"),
+					},
+				},
+				CustomType: SpotConfigurationType{
+					ObjectType: types.ObjectType{
+						AttrTypes: SpotConfigurationValue{}.AttributeTypes(ctx),
+					},
+				},
+				Computed:            true,
+				Description:         "Spot instance strategy configuration for controlling cost vs reliability. Spot instances provide significant cost savings (~70%) but may be interrupted by the cloud provider. Available for non-production environments.",
+				MarkdownDescription: "Spot instance strategy configuration for controlling cost vs reliability. Spot instances provide significant cost savings (~70%) but may be interrupted by the cloud provider. Available for non-production environments.",
 			},
 			"status": schema.StringAttribute{
 				Computed:            true,
-				Description:         "Application status",
-				MarkdownDescription: "Application status",
+				Description:         "Single read: the status of the production service (for example ACTIVE), or CREATING or FAILED while the application is created.",
+				MarkdownDescription: "Single read: the status of the production service (for example ACTIVE), or CREATING or FAILED while the application is created.",
 			},
 		},
 	}
@@ -785,14 +932,22 @@ type ApplicationModel struct {
 	AppName               types.String           `tfsdk:"app_name"`
 	Application           types.String           `tfsdk:"application"`
 	Cache                 CacheValue             `tfsdk:"cache"`
+	CompletedSteps        types.List             `tfsdk:"completed_steps"`
 	ComposeDefinition     ComposeDefinitionValue `tfsdk:"compose_definition"`
 	ContainerNames        types.List             `tfsdk:"container_names"`
+	CreationStatus        types.String           `tfsdk:"creation_status"`
+	CurrentStep           types.String           `tfsdk:"current_step"`
 	Database              DatabaseValue          `tfsdk:"database"`
+	DatabaseEndpoint      types.String           `tfsdk:"database_endpoint"`
 	DeploymentInformation types.List             `tfsdk:"deployment_information"`
+	DeploymentStatus      types.String           `tfsdk:"deployment_status"`
 	DesiredCount          types.Int64            `tfsdk:"desired_count"`
 	Environment           types.List             `tfsdk:"environment"`
 	EnvironmentNames      types.List             `tfsdk:"environment_names"`
+	Environments          types.List             `tfsdk:"environments"`
+	ErrorMessage          types.String           `tfsdk:"error_message"`
 	Filesystem            FilesystemValue        `tfsdk:"filesystem"`
+	FilesystemId          types.String           `tfsdk:"filesystem_id"`
 	ImageReference        ImageReferenceValue    `tfsdk:"image_reference"`
 	MaxCapacity           types.Int64            `tfsdk:"max_capacity"`
 	Metadata              types.Map              `tfsdk:"metadata"`
@@ -800,6 +955,7 @@ type ApplicationModel struct {
 	MinCapacity           types.Int64            `tfsdk:"min_capacity"`
 	Organisation          types.String           `tfsdk:"organisation"`
 	RunningCount          types.Int64            `tfsdk:"running_count"`
+	SpotConfiguration     SpotConfigurationValue `tfsdk:"spot_configuration"`
 	Status                types.String           `tfsdk:"status"`
 }
 
@@ -8554,6 +8710,42 @@ func (t DeploymentInformationType) ValueFromObject(ctx context.Context, in baset
 			fmt.Sprintf(`deployment_id expected to be basetypes.StringValue, was: %T`, deploymentIdAttribute))
 	}
 
+	desiredCountAttribute, ok := attributes["desired_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`desired_count is missing from object`)
+
+		return nil, diags
+	}
+
+	desiredCountVal, ok := desiredCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`desired_count expected to be basetypes.Int64Value, was: %T`, desiredCountAttribute))
+	}
+
+	failedTasksAttribute, ok := attributes["failed_tasks"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`failed_tasks is missing from object`)
+
+		return nil, diags
+	}
+
+	failedTasksVal, ok := failedTasksAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`failed_tasks expected to be basetypes.Int64Value, was: %T`, failedTasksAttribute))
+	}
+
 	imageTagAttribute, ok := attributes["image_tag"]
 
 	if !ok {
@@ -8570,6 +8762,78 @@ func (t DeploymentInformationType) ValueFromObject(ctx context.Context, in baset
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`image_tag expected to be basetypes.StringValue, was: %T`, imageTagAttribute))
+	}
+
+	pendingCountAttribute, ok := attributes["pending_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`pending_count is missing from object`)
+
+		return nil, diags
+	}
+
+	pendingCountVal, ok := pendingCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`pending_count expected to be basetypes.Int64Value, was: %T`, pendingCountAttribute))
+	}
+
+	rolloutStateAttribute, ok := attributes["rollout_state"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`rollout_state is missing from object`)
+
+		return nil, diags
+	}
+
+	rolloutStateVal, ok := rolloutStateAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`rollout_state expected to be basetypes.StringValue, was: %T`, rolloutStateAttribute))
+	}
+
+	rolloutStateReasonAttribute, ok := attributes["rollout_state_reason"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`rollout_state_reason is missing from object`)
+
+		return nil, diags
+	}
+
+	rolloutStateReasonVal, ok := rolloutStateReasonAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`rollout_state_reason expected to be basetypes.StringValue, was: %T`, rolloutStateReasonAttribute))
+	}
+
+	runningCountAttribute, ok := attributes["running_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`running_count is missing from object`)
+
+		return nil, diags
+	}
+
+	runningCountVal, ok := runningCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`running_count expected to be basetypes.Int64Value, was: %T`, runningCountAttribute))
 	}
 
 	statusAttribute, ok := attributes["status"]
@@ -8608,17 +8872,42 @@ func (t DeploymentInformationType) ValueFromObject(ctx context.Context, in baset
 			fmt.Sprintf(`task_definition_arn expected to be basetypes.StringValue, was: %T`, taskDefinitionArnAttribute))
 	}
 
+	updatedAtAttribute, ok := attributes["updated_at"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`updated_at is missing from object`)
+
+		return nil, diags
+	}
+
+	updatedAtVal, ok := updatedAtAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`updated_at expected to be basetypes.StringValue, was: %T`, updatedAtAttribute))
+	}
+
 	if diags.HasError() {
 		return nil, diags
 	}
 
 	return DeploymentInformationValue{
-		CreatedAt:         createdAtVal,
-		DeploymentId:      deploymentIdVal,
-		ImageTag:          imageTagVal,
-		Status:            statusVal,
-		TaskDefinitionArn: taskDefinitionArnVal,
-		state:             attr.ValueStateKnown,
+		CreatedAt:          createdAtVal,
+		DeploymentId:       deploymentIdVal,
+		DesiredCount:       desiredCountVal,
+		FailedTasks:        failedTasksVal,
+		ImageTag:           imageTagVal,
+		PendingCount:       pendingCountVal,
+		RolloutState:       rolloutStateVal,
+		RolloutStateReason: rolloutStateReasonVal,
+		RunningCount:       runningCountVal,
+		Status:             statusVal,
+		TaskDefinitionArn:  taskDefinitionArnVal,
+		UpdatedAt:          updatedAtVal,
+		state:              attr.ValueStateKnown,
 	}, diags
 }
 
@@ -8721,6 +9010,42 @@ func NewDeploymentInformationValue(attributeTypes map[string]attr.Type, attribut
 			fmt.Sprintf(`deployment_id expected to be basetypes.StringValue, was: %T`, deploymentIdAttribute))
 	}
 
+	desiredCountAttribute, ok := attributes["desired_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`desired_count is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	desiredCountVal, ok := desiredCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`desired_count expected to be basetypes.Int64Value, was: %T`, desiredCountAttribute))
+	}
+
+	failedTasksAttribute, ok := attributes["failed_tasks"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`failed_tasks is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	failedTasksVal, ok := failedTasksAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`failed_tasks expected to be basetypes.Int64Value, was: %T`, failedTasksAttribute))
+	}
+
 	imageTagAttribute, ok := attributes["image_tag"]
 
 	if !ok {
@@ -8737,6 +9062,78 @@ func NewDeploymentInformationValue(attributeTypes map[string]attr.Type, attribut
 		diags.AddError(
 			"Attribute Wrong Type",
 			fmt.Sprintf(`image_tag expected to be basetypes.StringValue, was: %T`, imageTagAttribute))
+	}
+
+	pendingCountAttribute, ok := attributes["pending_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`pending_count is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	pendingCountVal, ok := pendingCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`pending_count expected to be basetypes.Int64Value, was: %T`, pendingCountAttribute))
+	}
+
+	rolloutStateAttribute, ok := attributes["rollout_state"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`rollout_state is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	rolloutStateVal, ok := rolloutStateAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`rollout_state expected to be basetypes.StringValue, was: %T`, rolloutStateAttribute))
+	}
+
+	rolloutStateReasonAttribute, ok := attributes["rollout_state_reason"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`rollout_state_reason is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	rolloutStateReasonVal, ok := rolloutStateReasonAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`rollout_state_reason expected to be basetypes.StringValue, was: %T`, rolloutStateReasonAttribute))
+	}
+
+	runningCountAttribute, ok := attributes["running_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`running_count is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	runningCountVal, ok := runningCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`running_count expected to be basetypes.Int64Value, was: %T`, runningCountAttribute))
 	}
 
 	statusAttribute, ok := attributes["status"]
@@ -8775,17 +9172,42 @@ func NewDeploymentInformationValue(attributeTypes map[string]attr.Type, attribut
 			fmt.Sprintf(`task_definition_arn expected to be basetypes.StringValue, was: %T`, taskDefinitionArnAttribute))
 	}
 
+	updatedAtAttribute, ok := attributes["updated_at"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`updated_at is missing from object`)
+
+		return NewDeploymentInformationValueUnknown(), diags
+	}
+
+	updatedAtVal, ok := updatedAtAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`updated_at expected to be basetypes.StringValue, was: %T`, updatedAtAttribute))
+	}
+
 	if diags.HasError() {
 		return NewDeploymentInformationValueUnknown(), diags
 	}
 
 	return DeploymentInformationValue{
-		CreatedAt:         createdAtVal,
-		DeploymentId:      deploymentIdVal,
-		ImageTag:          imageTagVal,
-		Status:            statusVal,
-		TaskDefinitionArn: taskDefinitionArnVal,
-		state:             attr.ValueStateKnown,
+		CreatedAt:          createdAtVal,
+		DeploymentId:       deploymentIdVal,
+		DesiredCount:       desiredCountVal,
+		FailedTasks:        failedTasksVal,
+		ImageTag:           imageTagVal,
+		PendingCount:       pendingCountVal,
+		RolloutState:       rolloutStateVal,
+		RolloutStateReason: rolloutStateReasonVal,
+		RunningCount:       runningCountVal,
+		Status:             statusVal,
+		TaskDefinitionArn:  taskDefinitionArnVal,
+		UpdatedAt:          updatedAtVal,
+		state:              attr.ValueStateKnown,
 	}, diags
 }
 
@@ -8857,31 +9279,45 @@ func (t DeploymentInformationType) ValueType(ctx context.Context) attr.Value {
 var _ basetypes.ObjectValuable = DeploymentInformationValue{}
 
 type DeploymentInformationValue struct {
-	CreatedAt         basetypes.StringValue `tfsdk:"created_at"`
-	DeploymentId      basetypes.StringValue `tfsdk:"deployment_id"`
-	ImageTag          basetypes.StringValue `tfsdk:"image_tag"`
-	Status            basetypes.StringValue `tfsdk:"status"`
-	TaskDefinitionArn basetypes.StringValue `tfsdk:"task_definition_arn"`
-	state             attr.ValueState
+	CreatedAt          basetypes.StringValue `tfsdk:"created_at"`
+	DeploymentId       basetypes.StringValue `tfsdk:"deployment_id"`
+	DesiredCount       basetypes.Int64Value  `tfsdk:"desired_count"`
+	FailedTasks        basetypes.Int64Value  `tfsdk:"failed_tasks"`
+	ImageTag           basetypes.StringValue `tfsdk:"image_tag"`
+	PendingCount       basetypes.Int64Value  `tfsdk:"pending_count"`
+	RolloutState       basetypes.StringValue `tfsdk:"rollout_state"`
+	RolloutStateReason basetypes.StringValue `tfsdk:"rollout_state_reason"`
+	RunningCount       basetypes.Int64Value  `tfsdk:"running_count"`
+	Status             basetypes.StringValue `tfsdk:"status"`
+	TaskDefinitionArn  basetypes.StringValue `tfsdk:"task_definition_arn"`
+	UpdatedAt          basetypes.StringValue `tfsdk:"updated_at"`
+	state              attr.ValueState
 }
 
 func (v DeploymentInformationValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
-	attrTypes := make(map[string]tftypes.Type, 5)
+	attrTypes := make(map[string]tftypes.Type, 12)
 
 	var val tftypes.Value
 	var err error
 
 	attrTypes["created_at"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["deployment_id"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["desired_count"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["failed_tasks"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["image_tag"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["pending_count"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["rollout_state"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["rollout_state_reason"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["running_count"] = basetypes.Int64Type{}.TerraformType(ctx)
 	attrTypes["status"] = basetypes.StringType{}.TerraformType(ctx)
 	attrTypes["task_definition_arn"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["updated_at"] = basetypes.StringType{}.TerraformType(ctx)
 
 	objectType := tftypes.Object{AttributeTypes: attrTypes}
 
 	switch v.state {
 	case attr.ValueStateKnown:
-		vals := make(map[string]tftypes.Value, 5)
+		vals := make(map[string]tftypes.Value, 12)
 
 		val, err = v.CreatedAt.ToTerraformValue(ctx)
 
@@ -8899,6 +9335,22 @@ func (v DeploymentInformationValue) ToTerraformValue(ctx context.Context) (tftyp
 
 		vals["deployment_id"] = val
 
+		val, err = v.DesiredCount.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["desired_count"] = val
+
+		val, err = v.FailedTasks.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["failed_tasks"] = val
+
 		val, err = v.ImageTag.ToTerraformValue(ctx)
 
 		if err != nil {
@@ -8906,6 +9358,38 @@ func (v DeploymentInformationValue) ToTerraformValue(ctx context.Context) (tftyp
 		}
 
 		vals["image_tag"] = val
+
+		val, err = v.PendingCount.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["pending_count"] = val
+
+		val, err = v.RolloutState.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["rollout_state"] = val
+
+		val, err = v.RolloutStateReason.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["rollout_state_reason"] = val
+
+		val, err = v.RunningCount.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["running_count"] = val
 
 		val, err = v.Status.ToTerraformValue(ctx)
 
@@ -8922,6 +9406,14 @@ func (v DeploymentInformationValue) ToTerraformValue(ctx context.Context) (tftyp
 		}
 
 		vals["task_definition_arn"] = val
+
+		val, err = v.UpdatedAt.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["updated_at"] = val
 
 		if err := tftypes.ValidateValue(objectType, vals); err != nil {
 			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
@@ -8953,11 +9445,18 @@ func (v DeploymentInformationValue) ToObjectValue(ctx context.Context) (basetype
 	var diags diag.Diagnostics
 
 	attributeTypes := map[string]attr.Type{
-		"created_at":          basetypes.StringType{},
-		"deployment_id":       basetypes.StringType{},
-		"image_tag":           basetypes.StringType{},
-		"status":              basetypes.StringType{},
-		"task_definition_arn": basetypes.StringType{},
+		"created_at":           basetypes.StringType{},
+		"deployment_id":        basetypes.StringType{},
+		"desired_count":        basetypes.Int64Type{},
+		"failed_tasks":         basetypes.Int64Type{},
+		"image_tag":            basetypes.StringType{},
+		"pending_count":        basetypes.Int64Type{},
+		"rollout_state":        basetypes.StringType{},
+		"rollout_state_reason": basetypes.StringType{},
+		"running_count":        basetypes.Int64Type{},
+		"status":               basetypes.StringType{},
+		"task_definition_arn":  basetypes.StringType{},
+		"updated_at":           basetypes.StringType{},
 	}
 
 	if v.IsNull() {
@@ -8971,11 +9470,18 @@ func (v DeploymentInformationValue) ToObjectValue(ctx context.Context) (basetype
 	objVal, diags := types.ObjectValue(
 		attributeTypes,
 		map[string]attr.Value{
-			"created_at":          v.CreatedAt,
-			"deployment_id":       v.DeploymentId,
-			"image_tag":           v.ImageTag,
-			"status":              v.Status,
-			"task_definition_arn": v.TaskDefinitionArn,
+			"created_at":           v.CreatedAt,
+			"deployment_id":        v.DeploymentId,
+			"desired_count":        v.DesiredCount,
+			"failed_tasks":         v.FailedTasks,
+			"image_tag":            v.ImageTag,
+			"pending_count":        v.PendingCount,
+			"rollout_state":        v.RolloutState,
+			"rollout_state_reason": v.RolloutStateReason,
+			"running_count":        v.RunningCount,
+			"status":               v.Status,
+			"task_definition_arn":  v.TaskDefinitionArn,
+			"updated_at":           v.UpdatedAt,
 		})
 
 	return objVal, diags
@@ -9004,7 +9510,31 @@ func (v DeploymentInformationValue) Equal(o attr.Value) bool {
 		return false
 	}
 
+	if !v.DesiredCount.Equal(other.DesiredCount) {
+		return false
+	}
+
+	if !v.FailedTasks.Equal(other.FailedTasks) {
+		return false
+	}
+
 	if !v.ImageTag.Equal(other.ImageTag) {
+		return false
+	}
+
+	if !v.PendingCount.Equal(other.PendingCount) {
+		return false
+	}
+
+	if !v.RolloutState.Equal(other.RolloutState) {
+		return false
+	}
+
+	if !v.RolloutStateReason.Equal(other.RolloutStateReason) {
+		return false
+	}
+
+	if !v.RunningCount.Equal(other.RunningCount) {
 		return false
 	}
 
@@ -9013,6 +9543,10 @@ func (v DeploymentInformationValue) Equal(o attr.Value) bool {
 	}
 
 	if !v.TaskDefinitionArn.Equal(other.TaskDefinitionArn) {
+		return false
+	}
+
+	if !v.UpdatedAt.Equal(other.UpdatedAt) {
 		return false
 	}
 
@@ -9029,11 +9563,18 @@ func (v DeploymentInformationValue) Type(ctx context.Context) attr.Type {
 
 func (v DeploymentInformationValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
 	return map[string]attr.Type{
-		"created_at":          basetypes.StringType{},
-		"deployment_id":       basetypes.StringType{},
-		"image_tag":           basetypes.StringType{},
-		"status":              basetypes.StringType{},
-		"task_definition_arn": basetypes.StringType{},
+		"created_at":           basetypes.StringType{},
+		"deployment_id":        basetypes.StringType{},
+		"desired_count":        basetypes.Int64Type{},
+		"failed_tasks":         basetypes.Int64Type{},
+		"image_tag":            basetypes.StringType{},
+		"pending_count":        basetypes.Int64Type{},
+		"rollout_state":        basetypes.StringType{},
+		"rollout_state_reason": basetypes.StringType{},
+		"running_count":        basetypes.Int64Type{},
+		"status":               basetypes.StringType{},
+		"task_definition_arn":  basetypes.StringType{},
+		"updated_at":           basetypes.StringType{},
 	}
 }
 
@@ -9059,6 +9600,715 @@ var _ basetypes.ObjectValuable = EnvironmentValue{}
 
 
 
+
+var _ basetypes.ObjectTypable = EnvironmentsType{}
+
+type EnvironmentsType struct {
+	basetypes.ObjectType
+}
+
+func (t EnvironmentsType) Equal(o attr.Type) bool {
+	other, ok := o.(EnvironmentsType)
+
+	if !ok {
+		return false
+	}
+
+	return t.ObjectType.Equal(other.ObjectType)
+}
+
+func (t EnvironmentsType) String() string {
+	return "EnvironmentsType"
+}
+
+func (t EnvironmentsType) ValueFromObject(ctx context.Context, in basetypes.ObjectValue) (basetypes.ObjectValuable, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributes := in.Attributes()
+
+	creationStatusAttribute, ok := attributes["creation_status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`creation_status is missing from object`)
+
+		return nil, diags
+	}
+
+	creationStatusVal, ok := creationStatusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`creation_status expected to be basetypes.StringValue, was: %T`, creationStatusAttribute))
+	}
+
+	currentStepAttribute, ok := attributes["current_step"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`current_step is missing from object`)
+
+		return nil, diags
+	}
+
+	currentStepVal, ok := currentStepAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`current_step expected to be basetypes.StringValue, was: %T`, currentStepAttribute))
+	}
+
+	deploymentStatusAttribute, ok := attributes["deployment_status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`deployment_status is missing from object`)
+
+		return nil, diags
+	}
+
+	deploymentStatusVal, ok := deploymentStatusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`deployment_status expected to be basetypes.StringValue, was: %T`, deploymentStatusAttribute))
+	}
+
+	desiredCountAttribute, ok := attributes["desired_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`desired_count is missing from object`)
+
+		return nil, diags
+	}
+
+	desiredCountVal, ok := desiredCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`desired_count expected to be basetypes.Int64Value, was: %T`, desiredCountAttribute))
+	}
+
+	envNameAttribute, ok := attributes["env_name"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`env_name is missing from object`)
+
+		return nil, diags
+	}
+
+	envNameVal, ok := envNameAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`env_name expected to be basetypes.StringValue, was: %T`, envNameAttribute))
+	}
+
+	errorMessageAttribute, ok := attributes["error_message"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`error_message is missing from object`)
+
+		return nil, diags
+	}
+
+	errorMessageVal, ok := errorMessageAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`error_message expected to be basetypes.StringValue, was: %T`, errorMessageAttribute))
+	}
+
+	runningCountAttribute, ok := attributes["running_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`running_count is missing from object`)
+
+		return nil, diags
+	}
+
+	runningCountVal, ok := runningCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`running_count expected to be basetypes.Int64Value, was: %T`, runningCountAttribute))
+	}
+
+	statusAttribute, ok := attributes["status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`status is missing from object`)
+
+		return nil, diags
+	}
+
+	statusVal, ok := statusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`status expected to be basetypes.StringValue, was: %T`, statusAttribute))
+	}
+
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	return EnvironmentsValue{
+		CreationStatus:   creationStatusVal,
+		CurrentStep:      currentStepVal,
+		DeploymentStatus: deploymentStatusVal,
+		DesiredCount:     desiredCountVal,
+		EnvName:          envNameVal,
+		ErrorMessage:     errorMessageVal,
+		RunningCount:     runningCountVal,
+		Status:           statusVal,
+		state:            attr.ValueStateKnown,
+	}, diags
+}
+
+func NewEnvironmentsValueNull() EnvironmentsValue {
+	return EnvironmentsValue{
+		state: attr.ValueStateNull,
+	}
+}
+
+func NewEnvironmentsValueUnknown() EnvironmentsValue {
+	return EnvironmentsValue{
+		state: attr.ValueStateUnknown,
+	}
+}
+
+func NewEnvironmentsValue(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) (EnvironmentsValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	// Reference: https://github.com/hashicorp/terraform-plugin-framework/issues/521
+	ctx := context.Background()
+
+	for name, attributeType := range attributeTypes {
+		attribute, ok := attributes[name]
+
+		if !ok {
+			diags.AddError(
+				"Missing EnvironmentsValue Attribute Value",
+				"While creating a EnvironmentsValue value, a missing attribute value was detected. "+
+					"A EnvironmentsValue must contain values for all attributes, even if null or unknown. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("EnvironmentsValue Attribute Name (%s) Expected Type: %s", name, attributeType.String()),
+			)
+
+			continue
+		}
+
+		if !attributeType.Equal(attribute.Type(ctx)) {
+			diags.AddError(
+				"Invalid EnvironmentsValue Attribute Type",
+				"While creating a EnvironmentsValue value, an invalid attribute value was detected. "+
+					"A EnvironmentsValue must use a matching attribute type for the value. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("EnvironmentsValue Attribute Name (%s) Expected Type: %s\n", name, attributeType.String())+
+					fmt.Sprintf("EnvironmentsValue Attribute Name (%s) Given Type: %s", name, attribute.Type(ctx)),
+			)
+		}
+	}
+
+	for name := range attributes {
+		_, ok := attributeTypes[name]
+
+		if !ok {
+			diags.AddError(
+				"Extra EnvironmentsValue Attribute Value",
+				"While creating a EnvironmentsValue value, an extra attribute value was detected. "+
+					"A EnvironmentsValue must not contain values beyond the expected attribute types. "+
+					"This is always an issue with the provider and should be reported to the provider developers.\n\n"+
+					fmt.Sprintf("Extra EnvironmentsValue Attribute Name: %s", name),
+			)
+		}
+	}
+
+	if diags.HasError() {
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	creationStatusAttribute, ok := attributes["creation_status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`creation_status is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	creationStatusVal, ok := creationStatusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`creation_status expected to be basetypes.StringValue, was: %T`, creationStatusAttribute))
+	}
+
+	currentStepAttribute, ok := attributes["current_step"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`current_step is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	currentStepVal, ok := currentStepAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`current_step expected to be basetypes.StringValue, was: %T`, currentStepAttribute))
+	}
+
+	deploymentStatusAttribute, ok := attributes["deployment_status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`deployment_status is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	deploymentStatusVal, ok := deploymentStatusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`deployment_status expected to be basetypes.StringValue, was: %T`, deploymentStatusAttribute))
+	}
+
+	desiredCountAttribute, ok := attributes["desired_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`desired_count is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	desiredCountVal, ok := desiredCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`desired_count expected to be basetypes.Int64Value, was: %T`, desiredCountAttribute))
+	}
+
+	envNameAttribute, ok := attributes["env_name"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`env_name is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	envNameVal, ok := envNameAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`env_name expected to be basetypes.StringValue, was: %T`, envNameAttribute))
+	}
+
+	errorMessageAttribute, ok := attributes["error_message"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`error_message is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	errorMessageVal, ok := errorMessageAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`error_message expected to be basetypes.StringValue, was: %T`, errorMessageAttribute))
+	}
+
+	runningCountAttribute, ok := attributes["running_count"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`running_count is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	runningCountVal, ok := runningCountAttribute.(basetypes.Int64Value)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`running_count expected to be basetypes.Int64Value, was: %T`, runningCountAttribute))
+	}
+
+	statusAttribute, ok := attributes["status"]
+
+	if !ok {
+		diags.AddError(
+			"Attribute Missing",
+			`status is missing from object`)
+
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	statusVal, ok := statusAttribute.(basetypes.StringValue)
+
+	if !ok {
+		diags.AddError(
+			"Attribute Wrong Type",
+			fmt.Sprintf(`status expected to be basetypes.StringValue, was: %T`, statusAttribute))
+	}
+
+	if diags.HasError() {
+		return NewEnvironmentsValueUnknown(), diags
+	}
+
+	return EnvironmentsValue{
+		CreationStatus:   creationStatusVal,
+		CurrentStep:      currentStepVal,
+		DeploymentStatus: deploymentStatusVal,
+		DesiredCount:     desiredCountVal,
+		EnvName:          envNameVal,
+		ErrorMessage:     errorMessageVal,
+		RunningCount:     runningCountVal,
+		Status:           statusVal,
+		state:            attr.ValueStateKnown,
+	}, diags
+}
+
+func NewEnvironmentsValueMust(attributeTypes map[string]attr.Type, attributes map[string]attr.Value) EnvironmentsValue {
+	object, diags := NewEnvironmentsValue(attributeTypes, attributes)
+
+	if diags.HasError() {
+		// This could potentially be added to the diag package.
+		diagsStrings := make([]string, 0, len(diags))
+
+		for _, diagnostic := range diags {
+			diagsStrings = append(diagsStrings, fmt.Sprintf(
+				"%s | %s | %s",
+				diagnostic.Severity(),
+				diagnostic.Summary(),
+				diagnostic.Detail()))
+		}
+
+		panic("NewEnvironmentsValueMust received error(s): " + strings.Join(diagsStrings, "\n"))
+	}
+
+	return object
+}
+
+func (t EnvironmentsType) ValueFromTerraform(ctx context.Context, in tftypes.Value) (attr.Value, error) {
+	if in.Type() == nil {
+		return NewEnvironmentsValueNull(), nil
+	}
+
+	if !in.Type().Equal(t.TerraformType(ctx)) {
+		return nil, fmt.Errorf("expected %s, got %s", t.TerraformType(ctx), in.Type())
+	}
+
+	if !in.IsKnown() {
+		return NewEnvironmentsValueUnknown(), nil
+	}
+
+	if in.IsNull() {
+		return NewEnvironmentsValueNull(), nil
+	}
+
+	attributes := map[string]attr.Value{}
+
+	val := map[string]tftypes.Value{}
+
+	err := in.As(&val)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for k, v := range val {
+		a, err := t.AttrTypes[k].ValueFromTerraform(ctx, v)
+
+		if err != nil {
+			return nil, err
+		}
+
+		attributes[k] = a
+	}
+
+	return NewEnvironmentsValueMust(EnvironmentsValue{}.AttributeTypes(ctx), attributes), nil
+}
+
+func (t EnvironmentsType) ValueType(ctx context.Context) attr.Value {
+	return EnvironmentsValue{}
+}
+
+var _ basetypes.ObjectValuable = EnvironmentsValue{}
+
+type EnvironmentsValue struct {
+	CreationStatus   basetypes.StringValue `tfsdk:"creation_status"`
+	CurrentStep      basetypes.StringValue `tfsdk:"current_step"`
+	DeploymentStatus basetypes.StringValue `tfsdk:"deployment_status"`
+	DesiredCount     basetypes.Int64Value  `tfsdk:"desired_count"`
+	EnvName          basetypes.StringValue `tfsdk:"env_name"`
+	ErrorMessage     basetypes.StringValue `tfsdk:"error_message"`
+	RunningCount     basetypes.Int64Value  `tfsdk:"running_count"`
+	Status           basetypes.StringValue `tfsdk:"status"`
+	state            attr.ValueState
+}
+
+func (v EnvironmentsValue) ToTerraformValue(ctx context.Context) (tftypes.Value, error) {
+	attrTypes := make(map[string]tftypes.Type, 8)
+
+	var val tftypes.Value
+	var err error
+
+	attrTypes["creation_status"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["current_step"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["deployment_status"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["desired_count"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["env_name"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["error_message"] = basetypes.StringType{}.TerraformType(ctx)
+	attrTypes["running_count"] = basetypes.Int64Type{}.TerraformType(ctx)
+	attrTypes["status"] = basetypes.StringType{}.TerraformType(ctx)
+
+	objectType := tftypes.Object{AttributeTypes: attrTypes}
+
+	switch v.state {
+	case attr.ValueStateKnown:
+		vals := make(map[string]tftypes.Value, 8)
+
+		val, err = v.CreationStatus.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["creation_status"] = val
+
+		val, err = v.CurrentStep.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["current_step"] = val
+
+		val, err = v.DeploymentStatus.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["deployment_status"] = val
+
+		val, err = v.DesiredCount.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["desired_count"] = val
+
+		val, err = v.EnvName.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["env_name"] = val
+
+		val, err = v.ErrorMessage.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["error_message"] = val
+
+		val, err = v.RunningCount.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["running_count"] = val
+
+		val, err = v.Status.ToTerraformValue(ctx)
+
+		if err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		vals["status"] = val
+
+		if err := tftypes.ValidateValue(objectType, vals); err != nil {
+			return tftypes.NewValue(objectType, tftypes.UnknownValue), err
+		}
+
+		return tftypes.NewValue(objectType, vals), nil
+	case attr.ValueStateNull:
+		return tftypes.NewValue(objectType, nil), nil
+	case attr.ValueStateUnknown:
+		return tftypes.NewValue(objectType, tftypes.UnknownValue), nil
+	default:
+		panic(fmt.Sprintf("unhandled Object state in ToTerraformValue: %s", v.state))
+	}
+}
+
+func (v EnvironmentsValue) IsNull() bool {
+	return v.state == attr.ValueStateNull
+}
+
+func (v EnvironmentsValue) IsUnknown() bool {
+	return v.state == attr.ValueStateUnknown
+}
+
+func (v EnvironmentsValue) String() string {
+	return "EnvironmentsValue"
+}
+
+func (v EnvironmentsValue) ToObjectValue(ctx context.Context) (basetypes.ObjectValue, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	attributeTypes := map[string]attr.Type{
+		"creation_status":   basetypes.StringType{},
+		"current_step":      basetypes.StringType{},
+		"deployment_status": basetypes.StringType{},
+		"desired_count":     basetypes.Int64Type{},
+		"env_name":          basetypes.StringType{},
+		"error_message":     basetypes.StringType{},
+		"running_count":     basetypes.Int64Type{},
+		"status":            basetypes.StringType{},
+	}
+
+	if v.IsNull() {
+		return types.ObjectNull(attributeTypes), diags
+	}
+
+	if v.IsUnknown() {
+		return types.ObjectUnknown(attributeTypes), diags
+	}
+
+	objVal, diags := types.ObjectValue(
+		attributeTypes,
+		map[string]attr.Value{
+			"creation_status":   v.CreationStatus,
+			"current_step":      v.CurrentStep,
+			"deployment_status": v.DeploymentStatus,
+			"desired_count":     v.DesiredCount,
+			"env_name":          v.EnvName,
+			"error_message":     v.ErrorMessage,
+			"running_count":     v.RunningCount,
+			"status":            v.Status,
+		})
+
+	return objVal, diags
+}
+
+func (v EnvironmentsValue) Equal(o attr.Value) bool {
+	other, ok := o.(EnvironmentsValue)
+
+	if !ok {
+		return false
+	}
+
+	if v.state != other.state {
+		return false
+	}
+
+	if v.state != attr.ValueStateKnown {
+		return true
+	}
+
+	if !v.CreationStatus.Equal(other.CreationStatus) {
+		return false
+	}
+
+	if !v.CurrentStep.Equal(other.CurrentStep) {
+		return false
+	}
+
+	if !v.DeploymentStatus.Equal(other.DeploymentStatus) {
+		return false
+	}
+
+	if !v.DesiredCount.Equal(other.DesiredCount) {
+		return false
+	}
+
+	if !v.EnvName.Equal(other.EnvName) {
+		return false
+	}
+
+	if !v.ErrorMessage.Equal(other.ErrorMessage) {
+		return false
+	}
+
+	if !v.RunningCount.Equal(other.RunningCount) {
+		return false
+	}
+
+	if !v.Status.Equal(other.Status) {
+		return false
+	}
+
+	return true
+}
+
+func (v EnvironmentsValue) Type(ctx context.Context) attr.Type {
+	return EnvironmentsType{
+		basetypes.ObjectType{
+			AttrTypes: v.AttributeTypes(ctx),
+		},
+	}
+}
+
+func (v EnvironmentsValue) AttributeTypes(ctx context.Context) map[string]attr.Type {
+	return map[string]attr.Type{
+		"creation_status":   basetypes.StringType{},
+		"current_step":      basetypes.StringType{},
+		"deployment_status": basetypes.StringType{},
+		"desired_count":     basetypes.Int64Type{},
+		"env_name":          basetypes.StringType{},
+		"error_message":     basetypes.StringType{},
+		"running_count":     basetypes.Int64Type{},
+		"status":            basetypes.StringType{},
+	}
+}
 
 var _ basetypes.ObjectTypable = FilesystemType{}
 
@@ -9507,6 +10757,29 @@ var _ basetypes.ObjectTypable = ImageReferenceType{}
 
 
 var _ basetypes.ObjectValuable = ImageReferenceValue{}
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectTypable = SpotConfigurationType{}
+
+
+
+
+
+
+
+
+
+
+
+var _ basetypes.ObjectValuable = SpotConfigurationValue{}
 
 
 
