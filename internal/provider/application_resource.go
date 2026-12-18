@@ -415,8 +415,10 @@ func setApplicationScalars(app *quantadmingo.Application, data *resource_applica
 	data.FilesystemId = types.StringPointerValue(ptrStr(app.GetFilesystemIdOk()))
 	data.RunningCount = types.Int64PointerValue(ptrInt32AsInt64(app.GetRunningCountOk()))
 	data.DesiredCount = types.Int64PointerValue(ptrInt32AsInt64(app.GetDesiredCountOk()))
-	data.MinCapacity = keptCapacity(app.MinCapacity.Get(), data.MinCapacity)
-	data.MaxCapacity = keptCapacity(app.MaxCapacity.Get(), data.MaxCapacity)
+	// Deprecated in the API: not returned here, so keptCapacity keeps the
+	// configured value. Read in case an older API still sends it.
+	data.MinCapacity = keptCapacity(app.MinCapacity.Get(), data.MinCapacity) //nolint:staticcheck // see above
+	data.MaxCapacity = keptCapacity(app.MaxCapacity.Get(), data.MaxCapacity) //nolint:staticcheck // see above
 }
 
 func setApplicationStringLists(ctx context.Context, app *quantadmingo.Application, data *resource_application.ApplicationModel) diag.Diagnostics {
@@ -424,7 +426,8 @@ func setApplicationStringLists(ctx context.Context, app *quantadmingo.Applicatio
 	var d diag.Diagnostics
 	data.ContainerNames, d = stringListOrNull(ctx, app.ContainerNames)
 	diags.Append(d...)
-	data.EnvironmentNames, d = stringListOrNull(ctx, app.EnvironmentNames)
+	// Deprecated in the API and in the schema; null unless an older API sends it.
+	data.EnvironmentNames, d = stringListOrNull(ctx, app.EnvironmentNames) //nolint:staticcheck // see above
 	diags.Append(d...)
 	data.CompletedSteps, d = stringListOrNull(ctx, app.CompletedSteps)
 	diags.Append(d...)
