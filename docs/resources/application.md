@@ -141,14 +141,31 @@ resource "quant_application" "example" {
 In addition to all arguments above, the following attributes are exported:
 
 * `cache` (Object) - (Read-Only) Managed cache configuration.
+* `completed_steps` (List of String) - (Read-Only) The create steps that are done. Set only while the application is created, and after a failed create.
 * `container_names` (List of String) - (Read-Only) List of container names.
-* `deployment_information` (List of Object) - (Read-Only) Deployment history.
+* `creation_status` (String) - (Read-Only) The create progress. Set only while the application is created, and after a failed create.
+* `current_step` (String) - (Read-Only) The create step in progress. Set only while the application is created.
+* `database_endpoint` (String) - (Read-Only) The endpoint address of the active database instance. Null when the application has no database.
+* `deployment_information` (List of Object) - (Read-Only) The ECS deployments of the production service.
+  * `created_at` (String) - When the deployment started.
+  * `updated_at` (String) - When the deployment last changed.
+  * `status` (String) - `PRIMARY` or `ACTIVE`.
+  * `rollout_state` (String) - `COMPLETED`, `IN_PROGRESS` or `FAILED`.
+  * `rollout_state_reason` (String) - Why the rollout has its state.
+  * `desired_count`, `pending_count`, `running_count`, `failed_tasks` (Number) - Task counts of the deployment.
+  * `deployment_id`, `image_tag`, `task_definition_arn` (String) - **Deprecated.** The API does not return them; they are always null.
+* `deployment_status` (String) - (Read-Only) The rollout state of the primary deployment: `COMPLETED`, `IN_PROGRESS` or `FAILED`.
 * `desired_count` (Number) - (Read-Only) Desired task count.
-* `environment_names` (List of String) - (Read-Only) List of environment names (read-only).
+* `environment_names` (List of String) - (Read-Only) **Deprecated.** The API does not return it; it is always null.
+* `environments` (List of Object) - (Read-Only) Environment summaries. Only the list route returns them, so a resource read leaves this null.
+* `error_message` (String) - (Read-Only) Why the create failed. Set only after a failed create.
+* `filesystem_id` (String) - (Read-Only) The ID of the shared filesystem. Null when the application has none.
 * `image_reference` (Object) - (Read-Only) Image reference information.
 * `metadata_available` (Boolean) - (Read-Only) `false` when the platform could not read the labels; `metadata` then keeps its configured value.
 * `organisation` (String) - (Read-Only) Organisation machine name.
 * `running_count` (Number) - (Read-Only) Currently running task count.
+* `spot_configuration` (Object) - (Read-Only) The spot strategy of the production service.
+  * `strategy` (String) - `off`, `spot-only`, `mixed-safe` or `mixed-aggressive`.
 * `status` (String) - (Read-Only) Application status.
 
 ## Import

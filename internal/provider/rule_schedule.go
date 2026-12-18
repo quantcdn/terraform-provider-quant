@@ -74,35 +74,16 @@ type ruleScheduleOnce struct {
 }
 
 // ruleScheduleRequest is the part of every V2Rule*Request that sets the schedule.
+// From quant-admin-go v4.41.1 every request type (the allOf ones too) types
+// schedule as nullable, so SetScheduleNil sends "schedule":null.
 type ruleScheduleRequest interface {
 	SetSchedule(quantadmingo.V2RuleSchedule)
+	SetScheduleNil()
 }
 
-// clearRuleSchedule sends schedule: null. The auth, bot challenge, header and
-// serve static requests are allOf compositions in the spec, and the generator
-// drops nullable there, so they have no SetScheduleNil. Their
-// AdditionalProperties go into the JSON after the fields: a nil entry sends null.
+// clearRuleSchedule sends schedule: null, which clears a stored schedule.
 func clearRuleSchedule(req ruleScheduleRequest) {
-	switch r := req.(type) {
-	case interface{ SetScheduleNil() }:
-		r.SetScheduleNil()
-	case *quantadmingo.V2RuleAuthRequest:
-		r.AdditionalProperties = withNullSchedule(r.AdditionalProperties)
-	case *quantadmingo.V2RuleBotChallengeRequest:
-		r.AdditionalProperties = withNullSchedule(r.AdditionalProperties)
-	case *quantadmingo.V2RuleHeaderRequest:
-		r.AdditionalProperties = withNullSchedule(r.AdditionalProperties)
-	case *quantadmingo.V2RuleServeStaticRequest:
-		r.AdditionalProperties = withNullSchedule(r.AdditionalProperties)
-	}
-}
-
-func withNullSchedule(props map[string]interface{}) map[string]interface{} {
-	if props == nil {
-		props = map[string]interface{}{}
-	}
-	props["schedule"] = nil
-	return props
+	req.SetScheduleNil()
 }
 
 // ruleScheduleResponse is the part of every V2Rule* response that returns it.
